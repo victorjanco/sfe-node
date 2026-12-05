@@ -1,4 +1,4 @@
-# Análisis del Sistema SFE Facturación 
+# Análisis del Sistema SFE Facturación
 
 ## 1. Arquitectura General
 
