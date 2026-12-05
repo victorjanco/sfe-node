@@ -35,9 +35,9 @@ sfe-node/
 
 ## 3. Base de Datos
 
-- **103 tablas** en `public` schema
-- **DateTime**: `timestamp(3) with time zone` (Prisma `@db.Timestamptz(3)`)
-- **Migraciones**: 3 archivos SQL, `TIMESTAMPTZ(3)`
+- **51 tablas** de negocio en `public` (52 con `_prisma_migrations`)
+- **DateTime**: `timestamp(3) with time zone` (Prisma `@db.Timestamptz(3)`, 103 columnas)
+- **Migraciones**: 1 baseline SQL para PostgreSQL (`SERIAL`, `TIMESTAMPTZ(3)`, `NUMERIC(65,30)`)
 - **Conexión**: `.env` con `timezone=America/La_Paz`
 - **Reset**: `npx prisma db push --accept-data-loss` + `npx prisma db seed`
 
@@ -72,10 +72,11 @@ src/modules/
 ## 5. Flujo de Facturación (SaleService.store())
 
 ```
-1. runAll() → Expirar TOKEN/CUIS/CUFD/CAFC vencidos
-2. Validar total > 0
-3. Resolver: empresa, sucursal, punto de venta
-4. Buscar CUIS activo (state=1)
+1. runAll() → Expirar TOKEN/CUIS/CUFD/CAFC vencidos (y cerrar eventos por CUFD)
+2. Validar total > 0 (excepto factura de ventas menores, donde el total sale de las ventas agrupadas)
+   - `minor_sale_ids` presente → factura 99003: se leen las ventas de `sale` (total < 5, misma sucursal, sin `invoice_sale`), se validan y se usan sus importes/detalles; excepción forzada y sector compra-venta
+3. Resolver actor: `userId`, `branchOfficeId` y `pointSaleId` de la sesión (JWT); si no hay sesión (CLI/E2E) usa el DTO y luego el primer registro activo
+4. Resolver CUIS vigente (state=1 y effective_date >= now); si no hay → solicitarCuis() automático
 5. resolveEmissionEvent() → reasonEventCode, significantEvent, emissionType
    - Si significant_event_id → evento existente
    - Si reason_event_id → busca por motivo
@@ -83,8 +84,8 @@ src/modules/
 6. resolveCufdForEvent() → CUFD según motivo:
    - Motivo 1-2: state2=1 (72hs)
    - Motivo 3-7: state3=1 (15 días)
-   - Default: state=1
-   - Si no hay: solicitarCufd() automático
+   - Default: state=1 que cubra start_date <= fecha <= effective_date
+   - Si no hay: solicitarCufd() automático (dentro de la transacción)
 7. Resolver cliente, sector doc, tipo doc, actividad
 8. Generar CUF (procesoCuf de @sfe/core)
 9. Generar XML (buildFacturaXml)
@@ -92,8 +93,19 @@ src/modules/
 11. Si ONLINE → verificarComunicacion() + recepcionFactura()
     Si OFFLINE → solo guardar, sin llamada SIAT
 12. Crear: sale, saleDetail, invoice, invoiceDetail, invoiceSale
+    - Factura 99003: no crea una venta nueva; vincula cada venta menor en `invoice_sale` y las marca `synchronized=1`
 13. Si OFFLINE → vincular invoice a significantEvent (significantEventInvoice)
 ```
+
+### Ventas menores del día (factura 99003)
+
+- Fuente: tabla `sale` (`total < 5`, `state=1`, sucursal de la sesión, sin `invoice_sale`), no la antigua `minor_sale_day`.
+- `GET /api/sale/minor_sales?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD` devuelve todas las ventas pendientes (sin fechas) o filtradas por fecha, con `saleDetails`, unidad de medida y un resumen.
+- `POST /api/sale/store` con `exception_code=2` y `minor_sale_ids: number[]` arma la factura con los datos de la BD (no confía en el detalle del cliente).
+- El detalle se envía al SIAT con la excepción 99003 (NIT `99003`) y sector compra-venta.
+- `codigoExcepcion` del XML es binario (XSD `maxInclusive=1`): 0 sin excepción, 1 con cualquier excepción. El id interno (1 extranjero, 2 ventas menores, 3 control tributario) solo se guarda en BD; Laravel usaba `EXCEPTION_CODE = 1`.
+- No descuenta inventario: las notas de venta ya lo hicieron al registrarse.
+- En el frontend, al elegir la excepción “VENTAS MENORES DEL DIA” se cargan las ventas pendientes y sus detalles en la tabla (filas bloqueadas, sin edición ni eliminación).
 
 ## 6. Eventos Significativos
 
@@ -113,6 +125,9 @@ src/modules/
 - Si no evento → dropdown de motivo
 - Al guardar offline → `findOrCreateActiveEvent()` → vincula factura
 - Envío manual → `sendInvoiceSignificantEvent()` → registra evento + envía paquetes
+- Verificación → `verifySignificantEventInvoice()` → consulta `verificacionEstadoFactura` por factura, actualiza `synchronized_siat` y cierra `transaction_receipt` si no quedan pendientes
+  - SIAT exige `codigoEmision = 1` (ONLINE) aunque la factura sea offline (error 916)
+  - `690 VALIDA` → `synchronized_siat = 1`; `902` (p. ej. 924 "no existe en el SIN") → `2`
 
 ## 7. Integración SIAT
 
@@ -133,6 +148,7 @@ src/modules/
 
 - `verificarComunicacion`, `solicitudCuis`, `solicitudCufd`
 - `recepcionPaqueteFactura`, `validacionPaqueteFactura`
+- `verificacionEstadoFactura` (estado individual de factura)
 - `registroEventoSignificativo`, `consultaEventoSignificativo`
 - `solicitudAnulacionFactura`
 
@@ -210,8 +226,9 @@ cd apps/web && npx tsc --noEmit
 cd apps/api && npm test
 
 # DB
-cd apps/api && npx prisma db push --accept-data-loss
-cd apps/api && npx prisma db seed
+cd apps/api && npx prisma migrate deploy      # aplicar migraciones
+cd apps/api && npx prisma db seed             # datos iniciales
+cd apps/api && npx prisma migrate reset       # reset completo (drop + migrate + seed)
 ```
 
 ## 13. Estado Actual
@@ -220,12 +237,13 @@ cd apps/api && npx prisma db seed
 |------|--------|
 | Build API | ✅ 0 errores |
 | Build Web | ✅ 0 errores |
-| Tests | ✅ 82/83 |
+| Tests | ✅ 182/182 |
 | DB | ✅ PostgreSQL, 103 tablas |
 | Eventos Significativos | ✅ CRUD + SIAT sync |
 | Contingencias | ✅ CRUD + UI |
 | Facturación offline | ✅ Firma XML + vincula evento |
-| CUFD auto-generación | ✅ SiatService.solicitarCufd() |
+| CUFD/CUIS auto-generación | ✅ SiatExpirationService + solicitarCuis()/solicitarCufd() |
+| Ventas menores (99003) | ✅ `GET /sale/minor_sales`, agrupación desde `sale`, UI con detalle bloqueado; factura 13 validada 908 |
 | Permisos | ✅ CASL + Sidebar |
 | XML Digital Signature | ✅ xml-crypto + certificados |
 
@@ -239,7 +257,7 @@ cd apps/api && npx prisma db seed
 | `apps/api/src/modules/sale/factura-xml.ts` | Generación XML de factura |
 | `apps/api/src/modules/siat/siat-soap.client.ts` | SOAP client SIAT |
 | `apps/api/src/modules/siat/siat-emision.client.ts` | Emisión y recepción |
-| `apps/api/src/modules/siat/siat.service.ts` | Solicitud CUFD |
+| `apps/api/src/modules/siat/siat.service.ts` | Solicitud CUIS/CUFD |
 | `apps/api/src/modules/siat/firma-xml.ts` | XML Digital Signature |
 | `apps/api/src/modules/significant-event/significant-event.service.ts` | Eventos significativos |
 | `apps/api/src/common/siat.constants.ts` | Constantes SIAT |
@@ -263,9 +281,7 @@ cd apps/api && npx prisma db seed
 | Archivo | Descripción |
 |---------|-------------|
 | `apps/api/prisma/seed.ts` | Datos iniciales (permisos, roles, catálogos) |
-| `apps/api/prisma/migrations/20260815164546_init_schema/migration.sql` | Migración inicial |
-| `apps/api/prisma/migrations/20260816210907_add_reason_event_change_type/migration.sql` | Reason events |
-| `apps/api/prisma/migrations/20260817220227_add_inventory/migration.sql` | Inventario |
+| `apps/api/prisma/migrations/20261114185623_init_schema/migration.sql` | Baseline PostgreSQL (51 tablas) |
 
 ## 15. Notas Importantes
 
