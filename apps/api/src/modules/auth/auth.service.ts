@@ -54,6 +54,7 @@ export class AuthService {
       roles: user.userRoles.map(ur => ur.role.name),
       permissions: allPermissions,
       branchOfficeId: loginDto.branchOfficeId,
+      pointSaleId: loginDto.pointSaleId,
     };
 
     const accessToken = this.jwtService.sign(payload, {
@@ -70,6 +71,7 @@ export class AuthService {
         roles: user.userRoles.map(ur => ur.role.name),
         permissions: allPermissions,
         branchOfficeId: loginDto.branchOfficeId,
+        pointSaleId: loginDto.pointSaleId,
       },
     };
   }

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { DateTime } from 'luxon';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
@@ -30,14 +31,29 @@ export class ContingencyService {
   }
 
   async create(dto: CreateContingencyDto) {
-    const { cafc, amount, effectiveDate, activityId, sectorDocumentId, branchOfficeId } = dto;
+    const {
+      cafc,
+      amount,
+      quantityInit,
+      quantityFinish,
+      effectiveDate,
+      activityId,
+      sectorDocumentId,
+      branchOfficeId,
+    } = dto;
 
     if (!cafc) throw new BadRequestException('cafc es requerido');
-    if (!amount) throw new BadRequestException('amount es requerido');
     if (!effectiveDate) throw new BadRequestException('effectiveDate es requerido');
     if (!activityId) throw new BadRequestException('activityId es requerido');
     if (!sectorDocumentId) throw new BadRequestException('sectorDocumentId es requerido');
     if (!branchOfficeId) throw new BadRequestException('branchOfficeId es requerido');
+
+    const range = this.validateRange(quantityInit, quantityFinish);
+    if (amount !== undefined && Number(amount) !== range.size) {
+      throw new BadRequestException(
+        `amount (${amount}) debe coincidir con el rango autorizado (${range.size})`,
+      );
+    }
 
     const activity = await this.prisma.activity.findUnique({ where: { id: activityId } });
     if (!activity) throw new BadRequestException('activityId no existe');
@@ -47,6 +63,20 @@ export class ContingencyService {
 
     const branchOffice = await this.prisma.branchOffice.findUnique({ where: { id: branchOfficeId } });
     if (!branchOffice) throw new BadRequestException('branchOfficeId no existe');
+
+    // Laravel: solo un CAFC vigente por sucursal + documento sector.
+    const today = new Date();
+    const active = await this.prisma.contingency.findFirst({
+      where: {
+        branchOfficeId,
+        sectorDocumentId,
+        state: 1,
+        effectiveDate: { gte: today },
+      },
+    });
+    if (active) {
+      throw new BadRequestException('Existe un CAFC vigente para este Documento Sector');
+    }
 
     const maxNumberResult = await this.prisma.contingency.findMany({
       where: { branchOfficeId },
@@ -59,8 +89,10 @@ export class ContingencyService {
       data: {
         number: maxNumber + 1,
         cafc,
-        amount,
-        effectiveDate: new Date(effectiveDate),
+        amount: range.size,
+        quantityInit: range.init,
+        quantityFinish: range.finish,
+        effectiveDate: this.parseEffectiveDate(effectiveDate),
         activityId,
         sectorDocumentId,
         branchOfficeId,
@@ -69,20 +101,66 @@ export class ContingencyService {
   }
 
   async update(id: number, dto: UpdateContingencyDto) {
-    await this.findById(id);
-    const { cafc, amount, effectiveDate, activityId, sectorDocumentId, branchOfficeId } = dto;
+    const current = await this.findById(id);
+    const {
+      cafc,
+      amount,
+      quantityInit,
+      quantityFinish,
+      effectiveDate,
+      activityId,
+      sectorDocumentId,
+      branchOfficeId,
+    } = dto;
+
+    const init = quantityInit ?? current.quantityInit;
+    const finish = quantityFinish ?? current.quantityFinish;
+    const range = this.validateRange(init, finish);
 
     return this.prisma.contingency.update({
       where: { id },
       data: {
         ...(cafc !== undefined && { cafc }),
-        ...(amount !== undefined && { amount }),
-        ...(effectiveDate !== undefined && { effectiveDate: new Date(effectiveDate) }),
+        ...(amount !== undefined && { amount: Number(amount) }),
+        ...(quantityInit !== undefined && { quantityInit: range.init }),
+        ...(quantityFinish !== undefined && { quantityFinish: range.finish }),
+        ...(effectiveDate !== undefined && { effectiveDate: this.parseEffectiveDate(effectiveDate) }),
         ...(activityId !== undefined && { activityId }),
         ...(sectorDocumentId !== undefined && { sectorDocumentId }),
         ...(branchOfficeId !== undefined && { branchOfficeId }),
       },
     });
+  }
+
+  /**
+   * El formulario manda una fecha `YYYY-MM-DD`; se interpreta como el final de
+   * ese día en hora de Bolivia para que el CAFC siga vigente hasta la medianoche.
+   */
+  private parseEffectiveDate(value: string): Date {
+    const raw = String(value).trim();
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+    const parsed = DateTime.fromISO(
+      raw,
+      dateOnly ? { zone: 'America/La_Paz' } : undefined,
+    );
+    if (!parsed.isValid) throw new BadRequestException('effectiveDate inválida');
+    return (dateOnly ? parsed.endOf('day') : parsed).toJSDate();
+  }
+
+  /** Valida y normaliza el rango autorizado del CAFC. */
+  private validateRange(quantityInit?: number, quantityFinish?: number) {
+    const init = Number(quantityInit);
+    const finish = Number(quantityFinish);
+    if (!Number.isInteger(init) || init < 1) {
+      throw new BadRequestException('quantityInit debe ser un entero mayor a 0');
+    }
+    if (!Number.isInteger(finish) || finish < 1) {
+      throw new BadRequestException('quantityFinish debe ser un entero mayor a 0');
+    }
+    if (finish < init) {
+      throw new BadRequestException('quantityFinish no puede ser menor que quantityInit');
+    }
+    return { init, finish, size: finish - init + 1 };
   }
 
   async remove(id: number) {
@@ -97,7 +175,9 @@ export class ContingencyService {
 
 interface CreateContingencyDto {
   cafc: string;
-  amount: number;
+  amount?: number;
+  quantityInit: number;
+  quantityFinish: number;
   effectiveDate: string;
   activityId: number;
   sectorDocumentId: number;
@@ -107,6 +187,8 @@ interface CreateContingencyDto {
 interface UpdateContingencyDto {
   cafc?: string;
   amount?: number;
+  quantityInit?: number;
+  quantityFinish?: number;
   effectiveDate?: string;
   activityId?: number;
   sectorDocumentId?: number;

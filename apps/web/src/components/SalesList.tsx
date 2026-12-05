@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { apiGet } from '../api/client';
-import { SaleIndexResponse, SaleRow } from '../types';
+import { apiGet, apiPost } from '../api/client';
+import { ReasonCancellation, SaleIndexResponse, SaleRow } from '../types';
 import { formatDateBO, formatNumber } from '../utils/format';
 import { PdfViewer } from './PdfViewer';
 
@@ -12,6 +12,17 @@ export function SalesList(): JSX.Element {
   const [pdfKind, setPdfKind] = useState<'factura' | 'nota'>('factura');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+
+  // Estados para anulación de factura
+  const [reasons, setReasons] = useState<ReasonCancellation[]>([]);
+  const [cancellingInvoice, setCancellingInvoice] = useState<{
+    id: number;
+    num: string | number;
+    customer: string;
+  } | null>(null);
+  const [selectedReasonId, setSelectedReasonId] = useState<number>(0);
+  const [anulando, setAnulando] = useState(false);
+  const [anulacionError, setAnulacionError] = useState<string | null>(null);
 
   async function load(): Promise<void> {
     setLoading(true);
@@ -29,9 +40,43 @@ export function SalesList(): JSX.Element {
     }
   }
 
+  async function loadReasons(): Promise<void> {
+    try {
+      const data = await apiGet<ReasonCancellation[]>('/catalog/reason_cancellation/get_list_enabled');
+      setReasons(data || []);
+      if (data && data.length > 0 && selectedReasonId === 0) {
+        setSelectedReasonId(data[0].id);
+      }
+    } catch (err) {
+      console.error('Error al cargar motivos de anulación:', err);
+    }
+  }
+
   useEffect(() => {
     void load();
   }, [dateFrom, dateTo]);
+
+  useEffect(() => {
+    void loadReasons();
+  }, []);
+
+  async function handleConfirmAnular(): Promise<void> {
+    if (!cancellingInvoice || !selectedReasonId) return;
+    setAnulando(true);
+    setAnulacionError(null);
+    try {
+      await apiPost('/sale/anular', {
+        invoiceId: cancellingInvoice.id,
+        reasonCancellationId: selectedReasonId,
+      });
+      setCancellingInvoice(null);
+      await load();
+    } catch (e: any) {
+      setAnulacionError(e?.payload?.message || e?.message || 'Error al anular la factura en el SIAT');
+    } finally {
+      setAnulando(false);
+    }
+  }
 
   if (loading) return <div className="card p-4 text-center">Cargando ventas…</div>;
   if (error) {
@@ -85,15 +130,20 @@ export function SalesList(): JSX.Element {
                   <th>N° Factura</th>
                   <th>Detalle</th>
                   <th>Total</th>
+                  <th>Siat.</th>
                   <th>Estado</th>
                   <th>CUF</th>
-                  <th>PDF</th>
+                  <th>Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((s) => {
                   const inv = s.invoiceSales?.[0]?.invoice;
                   const esNota = s.saleType === 'NOTA VENTA';
+                  const isValida = inv && inv.state === 'V';
+                  const isAnulada = (inv && inv.state === 'A') || s.state === 0;
+                  const isSincronizada = (inv && inv.synchronizedSiat === 1);//1:Sincronizada, 2:No sincronizada
+
                   return (
                     <tr key={s.id}>
                       <td>{s.saleNum}</td>
@@ -103,38 +153,90 @@ export function SalesList(): JSX.Element {
                       <td>{inv ? inv.invoiceNumFormat : '—'}</td>
                       <td className="text-right">{s.saleDetails?.length ?? 0}</td>
                       <td className="text-right">Bs {formatNumber(s.total)}</td>
+                       <td>
+                        <span
+                          className={`badge ${
+                            isSincronizada
+                              ? 'badge-success'
+                              : 'badge-warning'
+                          }`}
+                        >
+                          {isSincronizada
+                            ? 'Sincronizada'
+                            : 'No Sincronizada'}
+                        </span>
+                      </td>
                       <td>
-                        <span className={`badge ${inv?.state === 'V' ? 'badge-success' : 'badge-neutral'}`}>
-                          {inv?.state ?? '—'}
+                        <span
+                          className={`badge ${
+                            isValida
+                              ? 'badge-success'
+                              : isAnulada
+                              ? 'badge-danger'
+                              : 'badge-neutral'
+                          }`}
+                          style={
+                            isAnulada
+                              ? { backgroundColor: '#fee2e2', color: '#b91c1c' }
+                              : undefined
+                          }
+                        >
+                          {isValida
+                            ? 'Válida'
+                            : isAnulada
+                            ? 'Anulada'
+                            : inv?.state ?? 'Activa'}
                         </span>
                       </td>
                       <td>
                         {inv?.cuf ? <span className="mono small">{inv.cuf}</span> : '—'}
                       </td>
                       <td>
-                        {inv && inv.state === 'V' ? (
-                          <button
-                            className="btn btn-sm"
-                            onClick={() => {
-                              setPdfKind('factura');
-                              setPdfId(inv.id);
-                            }}
-                          >
-                            Imprimir
-                          </button>
-                        ) : esNota ? (
-                          <button
-                            className="btn btn-sm"
-                            onClick={() => {
-                              setPdfKind('nota');
-                              setPdfId(s.id);
-                            }}
-                          >
-                            Imprimir
-                          </button>
-                        ) : (
-                          '—'
-                        )}
+                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                          {inv ? (
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => {
+                                setPdfKind('factura');
+                                setPdfId(inv.id);
+                              }}
+                            >
+                              Imprimir
+                            </button>
+                          ) : esNota ? (
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => {
+                                setPdfKind('nota');
+                                setPdfId(s.id);
+                              }}
+                            >
+                              Imprimir
+                            </button>
+                          ) : null}
+
+                          {isValida && (
+                            <button
+                              className="btn btn-sm"
+                              style={{
+                                backgroundColor: '#dc2626',
+                                color: '#fff',
+                                borderColor: '#b91c1c',
+                              }}
+                              onClick={() => {
+                                setCancellingInvoice({
+                                  id: inv.id,
+                                  num: inv.invoiceNumFormat || inv.invoiceNum,
+                                  customer: s.customer?.invoiceName ?? '—',
+                                });
+                                setSelectedReasonId(reasons[0]?.id ?? 0);
+                                setAnulacionError(null);
+                              }}
+                            >
+                              Anular
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -144,6 +246,96 @@ export function SalesList(): JSX.Element {
           </div>
         )}
       </div>
+
+      {/* Modal de Anulación de Factura SIAT */}
+      {cancellingInvoice !== null && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1050,
+            padding: '16px',
+          }}
+        >
+          <div
+            className="card"
+            style={{
+              maxWidth: '480px',
+              width: '100%',
+              backgroundColor: '#fff',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+              borderRadius: '8px',
+            }}
+          >
+            <div className="card-header" style={{ borderBottom: '1px solid #e5e7eb' }}>
+              <h4 style={{ margin: 0, color: '#b91c1c' }}>⚠️ Anular Factura SIAT</h4>
+            </div>
+            <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <p style={{ margin: 0 }}>
+                ¿Está seguro de anular la factura <strong>N° {cancellingInvoice.num}</strong> de <strong>{cancellingInvoice.customer}</strong>?
+              </p>
+              <p className="notice" style={{ fontSize: '0.875rem', margin: 0 }}>
+                Esta acción comunicará la anulación al Servicio de Impuestos Nacionales (SIAT) y revertirá el estado de la venta.
+              </p>
+
+              <div>
+                <label className="label" style={{ fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+                  Motivo de Anulación:
+                </label>
+                <select
+                  className="input"
+                  style={{ width: '100%' }}
+                  value={selectedReasonId}
+                  onChange={(e) => setSelectedReasonId(Number(e.target.value))}
+                  disabled={anulando}
+                >
+                  {reasons.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.classifierCode ? `[${r.classifierCode}] ` : ''}{r.description}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {anulacionError && (
+                <div style={{ padding: '8px 12px', backgroundColor: '#fee2e2', color: '#b91c1c', borderRadius: '4px', fontSize: '0.875rem' }}>
+                  {anulacionError}
+                </div>
+              )}
+            </div>
+            <div
+              className="card-footer"
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '8px',
+                borderTop: '1px solid #e5e7eb',
+                padding: '12px 16px',
+              }}
+            >
+              <button
+                className="btn"
+                onClick={() => setCancellingInvoice(null)}
+                disabled={anulando}
+              >
+                Cancelar
+              </button>
+              <button
+                className="btn"
+                style={{ backgroundColor: '#dc2626', color: '#fff', borderColor: '#b91c1c' }}
+                onClick={() => void handleConfirmAnular()}
+                disabled={anulando || !selectedReasonId}
+              >
+                {anulando ? 'Anulando ante el SIAT…' : 'Confirmar Anulación'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {pdfId !== null && (
         <PdfViewer id={pdfId} kind={pdfKind} onClose={() => setPdfId(null)} />

@@ -3,6 +3,7 @@ import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SiatConfigService, certificadosDir, leerCertificado } from './siat-config.service';
 import { SiatSoapClient, MensajeSiat } from './siat-soap.client';
+import { SiatService } from './siat.service';
 import { DISABLE, ENABLE } from '../../common/siat.constants';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -22,6 +23,7 @@ export class SiatController {
     private readonly prisma: PrismaService,
     private readonly config: SiatConfigService,
     private readonly soap: SiatSoapClient,
+    private readonly siatService: SiatService,
   ) {}
 
   @CheckAbility({ action: Action.Read, subject: 'Siat' })
@@ -624,68 +626,7 @@ export class SiatController {
   async solicitarCuis(@Body() body: { point_sale_id?: number; branch_office_id?: number }) {
     const pointSaleId = Number(body.point_sale_id ?? 1);
     const branchOfficeId = Number(body.branch_office_id ?? 1);
-
-    const cfg = await this.config.get();
-
-    const pointSale = await this.prisma.pointSale.findUnique({ where: { id: pointSaleId } });
-    const branchOffice = await this.prisma.branchOffice.findUnique({ where: { id: branchOfficeId } });
-
-    if (!pointSale || !branchOffice) {
-      throw new BadRequestException('Punto de venta o sucursal no encontrados');
-    }
-
-    const dateNow = new Date();
-
-    const existingCuis = await this.prisma.cuis.findFirst({
-      where: {
-        pointSaleId,
-        branchOfficeId,
-        state: ENABLE,
-        effectiveDate: { gte: dateNow },
-      },
-    });
-    if (existingCuis) {
-      throw new BadRequestException('Existe un CUIS vigente para este punto de venta');
-    }
-
-    let code: string;
-    let fechaVigencia = new Date(Date.now() + 365 * 24 * 3600 * 1000);
-    let transaction = true;
-
-    if (!cfg.enabled) {
-      code = (Math.floor(Math.random() * 0x7fffffff) + 0x10000000)
-        .toString(16)
-        .toUpperCase()
-        .slice(0, 8);
-    } else {
-      const resp = await this.soap.solicitudCuis(cfg, {
-        codigoPuntoVenta: pointSale.pointSaleCode,
-        codigoSucursal: branchOffice.code,
-      });
-
-      if (!resp.fechaVigencia) {
-        throw new BadRequestException(`El SIAT no devolvió fechaVigencia: ${JSON.stringify(resp)}`);
-      }
-      if (!resp.codigo) {
-        throw new BadRequestException(`El SIAT no devolvió código: ${JSON.stringify(resp)}`);
-      }
-
-      code = resp.codigo ?? '';
-      if (resp.fechaVigencia) fechaVigencia = new Date(resp.fechaVigencia);
-      transaction = resp.transaccion || !!resp.codigo;
-    }
-
-    return this.prisma.cuis.create({
-      data: {
-        code,
-        startDate: new Date(),
-        effectiveDate: fechaVigencia,
-        transaction,
-        state: ENABLE,
-        pointSaleId,
-        branchOfficeId,
-      },
-    });
+    return this.siatService.solicitarCuis({ pointSaleId, branchOfficeId });
   }
 
   @CheckAbility({ action: Action.Manage, subject: 'Siat' })
@@ -702,88 +643,7 @@ export class SiatController {
     const cuisId = Number(body.cuis_id ?? 1);
     const pointSaleId = Number(body.point_sale_id ?? 1);
     const branchOfficeId = Number(body.branch_office_id ?? 1);
-
-    const cuis = await this.prisma.cuis.findUnique({ where: { id: cuisId } });
-    if (!cuis) throw new NotFoundException('CUIS no encontrado');
-
-    const pointSale = await this.prisma.pointSale.findUnique({ where: { id: pointSaleId } });
-    const branchOffice = await this.prisma.branchOffice.findUnique({ where: { id: branchOfficeId } });
-
-    if (!pointSale || !branchOffice) {
-      throw new BadRequestException('Punto de venta o sucursal no encontrados');
-    }
-
-    const dateNow = new Date();
-
-    const existingCufd = await this.prisma.cufd.findFirst({
-      where: {
-        pointSaleId,
-        branchOfficeId,
-        state: ENABLE,
-        effectiveDate: { gte: dateNow },
-      },
-    });
-
-    await this.prisma.cufd.updateMany({
-      where: { pointSaleId, branchOfficeId, state: ENABLE },
-      data: { state: DISABLE, state2: DISABLE, state3: DISABLE },
-    });
-
-    const cfg = await this.config.get();
-    let code: string;
-    let controlCode = cuis.code;
-    let address = '';
-    let fechaVigencia = new Date(Date.now() + 24 * 3600 * 1000);
-    let transaction = true;
-
-    if (!cfg.enabled) {
-      code = `CUF${Date.now().toString(16).toUpperCase()}`;
-    } else {
-      const resp = await this.soap.solicitudCufd(cfg, {
-        codigoPuntoVenta: pointSale.pointSaleCode,
-        codigoSucursal: branchOffice.code,
-        cuis: cuis.code,
-      });
-
-      if (!resp.codigo && !resp.transaccion) {
-        throw new BadRequestException(
-          `El SIAT rechazó la solicitud de CUFD: ${descripcionErrores(resp.mensajes)}`,
-        );
-      }
-      code = resp.codigo ?? '';
-      controlCode = resp.codigoControl ?? cuis.code;
-      address = resp.direccion ?? '';
-      if (resp.fechaVigencia) fechaVigencia = new Date(resp.fechaVigencia);
-      transaction = resp.transaccion || !!resp.codigo;
-    }
-
-    const carbonHour1 = new Date(fechaVigencia);
-    carbonHour1.setDate(carbonHour1.getDate() - 1);
-
-    const carbonHour2 = new Date(carbonHour1);
-    carbonHour2.setHours(carbonHour2.getHours() + 72);
-
-    const carbonHour3 = new Date(carbonHour1);
-    carbonHour3.setDate(carbonHour3.getDate() + 15);
-
-    return this.prisma.cufd.create({
-      data: {
-        code,
-        controlCode,
-        address: (address || branchOffice?.address) ?? '',
-        startDate: carbonHour1,
-        effectiveDate: fechaVigencia,
-        effectiveDate2: carbonHour2,
-        effectiveDate3: carbonHour3,
-        transaction,
-        state: ENABLE,
-        state2: ENABLE,
-        state3: ENABLE,
-        cuisId,
-        pointSaleId,
-        branchOfficeId,
-      },
-    });
+    return this.siatService.solicitarCufd({ cuisId, pointSaleId, branchOfficeId });
   }
 
   @CheckAbility({ action: Action.Manage, subject: 'Siat' })

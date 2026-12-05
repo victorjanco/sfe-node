@@ -9,15 +9,31 @@ export interface ReasonEvent extends CatalogBase {
   classifierCode: string;
 }
 
+export interface Cufd {
+  id: number;
+  code: string;
+  controlCode: string;
+  address?: string;
+  startDate: string;
+  effectiveDate: string;
+  transaction?: boolean;
+  state?: number;
+  pointSaleId: number;
+  branchOfficeId: number;
+}
+
 export interface SignificantEvent extends CatalogBase {
   number: string;
   code?: string;
   startDate: string;
   endDate?: string;
   transaction?: boolean;
+  transactionReceipt?: string;
   reasonEventId: number;
   reasonEventCode?: string;
+  reasonEvent?: ReasonEvent;
   cufdEvent?: string;
+  cufdEventId?: number;
   cuf?: string;
   branchOfficeId: number;
   pointSaleId: number;
@@ -74,6 +90,8 @@ export interface Contingency {
   number: number;
   cafc: string;
   amount: number;
+  quantityInit: number;
+  quantityFinish: number;
   effectiveDate: string;
   state: number;
   activityId: number;
@@ -95,20 +113,22 @@ export interface IdentityDocumentType extends CatalogBase {}
 
 export interface TypeInvoiceDocument extends CatalogBase {}
 
+export interface ReasonCancellation extends CatalogBase {}
+
 export interface PaymentMethodType extends CatalogBase {}
 
 export interface UnitMeasure extends CatalogBase {}
 
 export interface BranchOffice {
   id: number;
-  nit: string;
+  nit?: string;
   name: string;
-  tradename: string;
+  tradename?: string;
   code: number;
-  address: string;
-  city: string;
-  cityTaxes: string;
-  state: number;
+  address?: string;
+  city?: string;
+  cityTaxes?: string;
+  state?: number;
 }
 
 export interface PointSale {
@@ -175,6 +195,53 @@ export interface SaleDetailItem {
   unit_measure?: string | UnitMeasure | null;
   serial_number?: string | null;
   imei_number?: string | null;
+  /** Fila cargada desde una venta menor (99003): no editable ni removible. */
+  locked?: boolean;
+  minor_sale_id?: number;
+}
+
+/** Detalle tal como lo devuelve `GET /sale/minor_sales` (campos Prisma). */
+export interface MinorSaleDetail {
+  id: number;
+  productId: number;
+  description: string;
+  amount: string | number;
+  costPrice: string | number;
+  sellingPrice: string | number;
+  subtotal: string | number;
+  discount: string | number;
+  total?: string | number | null;
+  activityCode?: string;
+  productCodeSin?: string;
+  productCode?: string;
+  unitMeasureClassifierCode?: string;
+  serialNumber?: string | null;
+  imeiNumber?: string | null;
+  productsServicesId: number;
+  unitMeasureId: number;
+  unitMeasure?: UnitMeasure | null;
+}
+
+export interface MinorSaleItem {
+  id: number;
+  saleNum: number;
+  saleType: string;
+  saleDate: string;
+  subtotal: string | number;
+  discount: string | number;
+  total: string | number;
+  customer?: Customer;
+  branchOffice?: BranchOffice;
+  saleDetails: MinorSaleDetail[];
+}
+
+export interface MinorSaleIndexResponse {
+  items: MinorSaleItem[];
+  total: number;
+  summary: { count: number; subtotal: number; discount: number; total: number };
+  date_from: string | null;
+  date_to: string | null;
+  branch_office_id: number | null;
 }
 
 export interface SaleStorePayload {
@@ -207,6 +274,7 @@ export interface SaleStorePayload {
   array_detalle: SaleDetailItem[];
   company_id?: number;
   branch_office_id?: number;
+  point_sale_id?: number;
   activity_id?: number;
   sector_document_id?: number;
   payment_method_type_id?: number;
@@ -214,6 +282,8 @@ export interface SaleStorePayload {
   type_invoice_document_id?: number;
   reason_event_id?: string | number;
   significant_event_id?: number;
+  /** Ventas menores (total < 5 Bs) que se agrupan en la factura 99003. */
+  minor_sale_ids?: number[];
 }
 
 export interface InvoiceResult {
@@ -221,7 +291,7 @@ export interface InvoiceResult {
   invoice_result: {
     transaccion: boolean;
     codigoEstado: number;
-    codigoRecepcion: string;
+    codigoRecepcion: string | null;
   };
 }
 
@@ -315,6 +385,8 @@ export interface User {
   isActive: boolean;
   roles: string[];
   permissions: string[];
+  branchOfficeId?: number | null;
+  pointSaleId?: number | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   userRoles?: Array<{

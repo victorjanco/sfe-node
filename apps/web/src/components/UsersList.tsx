@@ -71,7 +71,6 @@ export function UsersList() {
                     <td>
                       <div style={{ display: 'flex', gap: '6px' }}>
                         <button className="btn btn-secondary btn-sm" onClick={() => navigate(`/admin/usuarios/${user.id}/editar`)}>Editar</button>
-                        <button className="btn btn-secondary btn-sm" onClick={() => navigate(`/admin/usuarios/${user.id}/permisos`)}>Permisos</button>
                         <button className="btn btn-danger btn-sm" onClick={() => handleDelete(user.id)}>Eliminar</button>
                       </div>
                     </td>

@@ -64,6 +64,16 @@ export function formatSectorNumber(value: number, sectorClassifierCode: number):
   return value.toFixed(decimals);
 }
 
+/**
+ * `codigoExcepcion` del XML es binario según el XSD (maxInclusive 1):
+ * 0 = sin excepción, 1 = con excepción (NIT 99001/99002/99003).
+ * Laravel: `$root.EXCEPTION_CODE = 1`; el id interno de la excepción
+ * (1 extranjero, 2 ventas menores, 3 control tributario) solo se guarda en BD.
+ */
+export function toSiatExceptionCode(exceptionCode: number): 0 | 1 {
+  return Number(exceptionCode) === 0 ? 0 : 1;
+}
+
 /** Construye el XML facturaComputarizada/Electrónica + sector. Port fiel de SiatFacturacionHelper. */
 export function buildFacturaXml(
   modality: number,
@@ -101,7 +111,7 @@ export function buildFacturaXml(
     xmlTag('montoTotalMoneda', cabecera.montoTotalMoneda.toFixed(2)),
     xmlTag('montoGiftCard', cabecera.montoGiftCard.toFixed(2)),
     xmlTag('descuentoAdicional', cabecera.descuentoAdicional.toFixed(2)),
-    xmlTag('codigoExcepcion', cabecera.codigoExcepcion),
+    xmlTag('codigoExcepcion', toSiatExceptionCode(cabecera.codigoExcepcion)),
     xmlTag('cafc', cabecera.cafc),
     xmlTag('leyenda', cabecera.leyenda),
     xmlTag('usuario', cabecera.usuario),

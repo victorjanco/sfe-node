@@ -624,4 +624,54 @@ export class InventoryService {
       details: payload.details,
     });
   }
+
+  async annulSaleExit(tx: Tx, saleId: number, userId: number) {
+    const exits = await tx.inventoryExit.findMany({
+      where: { saleId, state: 1 },
+      include: { details: true },
+    });
+    for (const exit of exits) {
+      for (const d of exit.details) {
+        if (d.state !== 1) continue;
+        await tx.inventory.upsert({
+          where: {
+            productId_warehouseId: { productId: d.productId, warehouseId: exit.warehouseId },
+          },
+          update: {
+            quantity: { increment: toNum(d.quantity) },
+            availableQuantity: { increment: toNum(d.quantity) },
+          },
+          create: {
+            productId: d.productId,
+            warehouseId: exit.warehouseId,
+            quantity: toNum(d.quantity),
+            availableQuantity: toNum(d.quantity),
+            unitCost: toNum(d.costPrice),
+            state: 1,
+          },
+        });
+        const invAfter = await tx.inventory.findUnique({
+          where: {
+            productId_warehouseId: { productId: d.productId, warehouseId: exit.warehouseId },
+          },
+        });
+        await tx.inventoryMovement.create({
+          data: {
+            movementType: 'ENTRY',
+            quantity: toNum(d.quantity),
+            unitCost: toNum(d.costPrice),
+            stockAfter: invAfter?.quantity ?? 0,
+            referenceType: 'SALE_ANNUL',
+            referenceId: saleId,
+            productId: d.productId,
+            warehouseId: exit.warehouseId,
+            userId,
+            state: 1,
+          },
+        });
+      }
+      await tx.inventoryExitDetail.updateMany({ where: { exitId: exit.id }, data: { state: 0 } });
+      await tx.inventoryExit.update({ where: { id: exit.id }, data: { state: 0 } });
+    }
+  }
 }

@@ -5,8 +5,9 @@ import { CustomerSearch } from './CustomerSearch';
 import { ProductSearch } from './ProductSearch';
 import { SaleResult } from './SaleResult';
 import { apiGet, apiPost } from '../api/client';
-import { EXCEPTIONS, EXCEPTION_LABELS, InvoiceResult, Product, ReasonEvent, SaleDetailItem, SaleStorePayload, SignificantEvent, UnitMeasure } from '../types';
-import { factor, formatNumber, nowLocalDatetime, roundFormat } from '../utils/format';
+import { useAuth } from '../context/AuthContext';
+import { EXCEPTIONS, EXCEPTION_LABELS, InvoiceResult, MinorSaleIndexResponse, MinorSaleItem, Product, ReasonEvent, SaleDetailItem, SaleStorePayload, SignificantEvent, UnitMeasure } from '../types';
+import { factor, formatDateTimeStamp, formatNumber, nowLocalDatetime, roundFormat } from '../utils/format';
 import { DOCUMENT_SECTORS_CODES_TYPE_INVOICES, IDENTITY_DOCUMENT, SECTOR_DOCUMENTS } from '../utils/constants';
 
 interface SaleFormProps {
@@ -42,13 +43,16 @@ const emptyDraft: DraftProduct = {
 export function SaleForm({ onSuccess }: SaleFormProps) {
   const catalogs = useSaleCatalogs();
   const decimals = catalogs.decimals;
+  // Sucursal y punto de venta elegidos en el login: el backend los toma del
+  // JWT, así que el formulario solo los muestra y los envía como respaldo.
+  const { branchOfficeId: sessionBranchOfficeId, pointSaleId: sessionPointSaleId } = useAuth();
 
   const [activityId, setActivityId] = useState<number>(0);
   const [sectorDocumentId, setSectorDocumentId] = useState<number>(0);
   const [identityDocumentTypeId, setIdentityDocumentTypeId] = useState<number>(0);
   const [typeInvoiceDocumentId, setTypeInvoiceDocumentId] = useState<number>(0);
   const [paymentMethodTypeId, setPaymentMethodTypeId] = useState<number>(0);
-  const [branchOfficeId, setBranchOfficeId] = useState<number>(0);
+  const [branchOfficeId, setBranchOfficeId] = useState<number>(sessionBranchOfficeId ?? 0);
 
   const [exception, setException] = useState<number>(EXCEPTIONS.NONE);
   const [nitCustomer, setNitCustomer] = useState('');
@@ -57,11 +61,11 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
   const [emailCustomer, setEmailCustomer] = useState('');
   const [customerId, setCustomerId] = useState<number | undefined>(undefined);
 
-  const [saleDate] = useState(nowLocalDatetime());
+  const [saleDate, setSaleDate] = useState(nowLocalDatetime());
   const [money, setMoney] = useState('Bs');
   const [changeType, setChangeType] = useState<number>(1);
 
-  const [checkEfectivo, setCheckEfectivo] = useState(true);
+  const [checkEfectivo, setCheckEfectivo] = useState(false);
   const [checkTarjeta, setCheckTarjeta] = useState(false);
   const [checkGiftCard, setCheckGiftCard] = useState(false);
   const [checkOtros, setCheckOtros] = useState(false);
@@ -74,6 +78,12 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
   const [discount, setDiscount] = useState<number>(0);
   const [details, setDetails] = useState<SaleDetailItem[]>([]);
   const [draft, setDraft] = useState<DraftProduct>(emptyDraft);
+
+  // Ventas menores del día (factura 99003): se cargan desde la tabla `sale`.
+  const [minorSales, setMinorSales] = useState<MinorSaleItem[]>([]);
+  const [minorSaleIds, setMinorSaleIds] = useState<number[]>([]);
+  const [minorLoading, setMinorLoading] = useState(false);
+  const [minorError, setMinorError] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,13 +99,18 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
     if (typeInvoiceDocumentId === 0 && catalogs.typeInvoiceDocuments.length > 0) {
       setTypeInvoiceDocumentId(catalogs.typeInvoiceDocuments.find((d) => d.classifierCode === String(DOCUMENT_SECTORS_CODES_TYPE_INVOICES[SECTOR_DOCUMENTS['FacturaCompraVenta']]))?.id || catalogs.typeInvoiceDocuments[0].id);
     }
-    if (branchOfficeId === 0 && catalogs.branchOffices.length > 0) setBranchOfficeId(catalogs.branchOffices[0].id);
+    if (branchOfficeId === 0 && catalogs.branchOffices.length > 0) {
+      setBranchOfficeId(sessionBranchOfficeId ?? catalogs.branchOffices[0].id);
+    }
+    if (sessionBranchOfficeId && branchOfficeId !== sessionBranchOfficeId) {
+      setBranchOfficeId(sessionBranchOfficeId);
+    }
     if (catalogs.activeSignificantEvent) {
       setSignificantEventId(catalogs.activeSignificantEvent.id);
       setReasonEventId(catalogs.activeSignificantEvent.reasonEventId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalogs.loading]);
+  }, [catalogs.loading, sessionBranchOfficeId]);
 
   const subtotal = useMemo(
     () => roundFormat(details.reduce((acc, d) => acc + factor(d.subtotal), 0), decimals.total),
@@ -109,7 +124,92 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
   const taxCreditBase = totalToPay;
   const totalLiteral = useMemo(() => valorEnLetras(total, 'Bolivianos'), [total]);
 
+  const isMinorSales = exception === EXCEPTIONS.MINOR_SALES;
+  const minorSaleNumById = useMemo(
+    () => new Map(minorSales.map((s) => [s.id, s.saleNum])),
+    [minorSales],
+  );
+
   const activity = catalogs.activities.find((a) => a.id === activityId) ?? catalogs.activities[0];
+
+  // El SIAT solo permite fecha de emisión retroactiva en las facturas de
+  // contingencia (motivos 5, 6 y 7). Laravel: show_label_contingency().
+  const activeReasonCode =
+    catalogs.activeSignificantEvent?.reasonEvent?.classifierCode ??
+    catalogs.activeSignificantEvent?.reasonEventCode ??
+    catalogs.reasonEvents.find((r: ReasonEvent) => r.id === reasonEventId)?.classifierCode ??
+    '';
+  const canBackdateInvoice = ['5', '6', '7'].includes(String(activeReasonCode));
+
+  /**
+   * Carga las ventas pendientes con total < 5 Bs y las vuelca en el detalle de
+   * la factura (99003). Laravel: `getMinorSaleDayDetail` → `addMinorSaleDayDetail`.
+   */
+  async function loadMinorSales(): Promise<void> {
+    setMinorLoading(true);
+    setMinorError(null);
+    try {
+      // Sin fechas: el backend devuelve todas las ventas pendientes con total < 5 Bs.
+      const data = await apiGet<MinorSaleIndexResponse>('/sale/minor_sales', {
+        branch_office_id: sessionBranchOfficeId ?? (branchOfficeId || undefined),
+      });
+
+      const mapped: SaleDetailItem[] = data.items.flatMap((sale) =>
+        sale.saleDetails.map((d) => ({
+          id: d.productId,
+          product_id: d.productId,
+          product_code: d.productCode,
+          product_name: d.description,
+          description: d.description,
+          cost_price: factor(d.costPrice),
+          selling_price: factor(d.sellingPrice),
+          amount: factor(d.amount),
+          subtotal: factor(d.subtotal),
+          discount: factor(d.discount),
+          total: d.total == null ? undefined : factor(d.total),
+          products_services_id: d.productsServicesId,
+          unit_measure_id: d.unitMeasureId,
+          unit_measure: d.unitMeasure ?? null,
+          serial_number: d.serialNumber,
+          imei_number: d.imeiNumber,
+          locked: true,
+          minor_sale_id: sale.id,
+        })),
+      );
+
+      setMinorSales(data.items);
+      setMinorSaleIds(data.items.map((s) => s.id));
+      setDetails(mapped);
+      // El descuento global de las ventas se refleja en el pie del detalle.
+      setDiscount(
+        roundFormat(
+          data.items.reduce((acc, s) => acc + factor(s.discount), 0),
+          decimals.total,
+        ),
+      );
+
+      // Alinear la actividad económica con la primera venta agrupada.
+      const detailActivityCode = data.items[0]?.saleDetails[0]?.activityCode;
+      const activityMatch = catalogs.activities.find((a) => a.caebCode === detailActivityCode);
+      if (activityMatch) setActivityId(activityMatch.id);
+
+      // Venta menor: por defecto efectivo (Laravel permite elegir el método).
+      setCheckEfectivo(true);
+      setCheckTarjeta(false);
+      setCheckGiftCard(false);
+      setCheckOtros(false);
+      setGiftCardAmount(0);
+      setCardNumber('');
+    } catch (e) {
+      setMinorError(e instanceof Error ? e.message : 'No se pudieron cargar las ventas menores');
+      setMinorSales([]);
+      setMinorSaleIds([]);
+      setDetails([]);
+      setDiscount(0);
+    } finally {
+      setMinorLoading(false);
+    }
+  }
 
   function recalcDraft(): void {
     setDraft((d) => ({
@@ -168,6 +268,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
 
   function updateDetail(index: number, patch: Partial<SaleDetailItem>): void {
     setDetails((prev) => {
+      if (prev[index]?.locked) return prev;
       const next = prev.map((d, i) => (i === index ? { ...d, ...patch } : d));
       const row = next[index];
       row.subtotal = roundFormat(factor(row.amount) * factor(row.selling_price) - factor(row.discount), decimals.price);
@@ -176,42 +277,65 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
   }
 
   function removeDetail(index: number): void {
-    setDetails((prev) => prev.filter((_, i) => i !== index));
+    setDetails((prev) => (prev[index]?.locked ? prev : prev.filter((_, i) => i !== index)));
   }
 
   function toggleEfectivo(): void {
     setCheckEfectivo((v) => !v);
-    setCheckTarjeta(false);
-    setCheckGiftCard(false);
     setCheckOtros(false);
   }
   function toggleTarjeta(): void {
     setCheckTarjeta((v) => !v);
-    setCheckEfectivo(false);
+    setCheckOtros(false);
   }
   function toggleGiftCard(): void {
     setCheckGiftCard((v) => !v);
-    setCheckEfectivo(false);
+    setCheckOtros(false);
   }
   function toggleOtros(): void {
+    // "OTROS" elige un método concreto del catálogo y no se combina.
+    if (!checkOtros) {
+      setCheckEfectivo(false);
+      setCheckTarjeta(false);
+      setCheckGiftCard(false);
+    }
     setCheckOtros((v) => !v);
-    setCheckEfectivo(false);
-    setCheckTarjeta(false);
-    setCheckGiftCard(false);
   }
 
   function selectException(code: number): void {
+    const leavingMinor = exception === EXCEPTIONS.MINOR_SALES && code !== EXCEPTIONS.MINOR_SALES;
+    if (leavingMinor) {
+      setDetails([]);
+      setMinorSales([]);
+      setMinorSaleIds([]);
+      setDiscount(0);
+    }
+
     setException(code);
     if (code !== EXCEPTIONS.NONE) setCustomerId(undefined);
+
+    if (code === EXCEPTIONS.MINOR_SALES) {
+      // Laravel limpia el detalle y lo llena con las ventas menores pendientes.
+      setDetails([]);
+      setMinorSales([]);
+      setMinorSaleIds([]);
+      setDiscount(0);
+      void loadMinorSales();
+    }
   }
 
   function resetForm(): void {
+    catalogs.reload();
     setDetails([]);
     setDraft(emptyDraft);
+    setMinorSales([]);
+    setMinorSaleIds([]);
+    setMinorError(null);
+    setMinorLoading(false);
     setDiscount(0);
     setGiftCardAmount(0);
     setCardNumber('');
-    setCheckEfectivo(true);
+    setCheckEfectivo(false);
     setCheckTarjeta(false);
     setCheckGiftCard(false);
     setCheckOtros(false);
@@ -230,7 +354,12 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
 
   async function submit(): Promise<void> {
     setError(null);
-    if (details.length === 0) {
+    if (isMinorSales) {
+      if (minorSaleIds.length === 0) {
+        setError('No hay ventas menores del día pendientes de facturar');
+        return;
+      }
+    } else if (details.length === 0) {
       setError('Agregue al menos un producto al detalle');
       return;
     }
@@ -289,12 +418,12 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
       total,
       total_to_pay: totalToPay,
       tax_credit_base_amount: taxCreditBase,
-      customer_id: customerId,
-      nit_customer: nitCustomer.trim(),
-      name_customer: nameCustomer.trim(),
-      email_customer: emailCustomer.trim(),
-      complement: complement.trim(),
-      sale_date: saleDate,
+      customer_id: isMinorSales ? undefined : customerId,
+      nit_customer: isMinorSales ? '' : nitCustomer.trim(),
+      name_customer: isMinorSales ? '' : nameCustomer.trim(),
+      email_customer: isMinorSales ? '' : emailCustomer.trim(),
+      complement: isMinorSales ? '' : complement.trim(),
+      sale_date: canBackdateInvoice ? saleDate : nowLocalDatetime(),
       change_type: changeType,
       money,
       card_number: cardNumber.replace(/-/g, ''),
@@ -305,7 +434,9 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
       check_otros: checkOtros,
       exception_code: finalException,
       type_exception: String(finalException),
-      inventory: withdrawInventory ? 1 : 0,
+      // Las notas menores ya descontaron inventario: no volver a descontarlo.
+      inventory: isMinorSales ? 0 : withdrawInventory ? 1 : 0,
+      minor_sale_ids: isMinorSales ? minorSaleIds : undefined,
       array_detalle: details.map((d) => ({
         ...d,
         unit_measure:
@@ -315,7 +446,8 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
         product_name: d.product_name,
         description: d.description || d.product_name,
       })),
-      branch_office_id: branchOfficeId || catalogs.branchOffices[0]?.id,
+      branch_office_id: sessionBranchOfficeId ?? (branchOfficeId || catalogs.branchOffices[0]?.id),
+      point_sale_id: sessionPointSaleId ?? undefined,
       activity_id: activity.id,
       sector_document_id: sectorDocumentId || catalogs.sectorDocuments[0]?.id,
       payment_method_type_id: checkOtros && paymentMethodTypeId ? paymentMethodTypeId : undefined,
@@ -380,8 +512,13 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
             </select>
           </label>
           <label className="field">
-            <span>Sucursal</span>
-            <select className="input" value={branchOfficeId} onChange={(e) => setBranchOfficeId(Number(e.target.value))}>
+            <span>Sucursal {sessionBranchOfficeId ? '(sesión)' : ''}</span>
+            <select
+              className="input"
+              value={branchOfficeId}
+              onChange={(e) => setBranchOfficeId(Number(e.target.value))}
+              disabled={!!sessionBranchOfficeId}
+            >
               {catalogs.branchOffices.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -476,6 +613,22 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
               </>
             )}
           <label className="field">
+            <span>Fecha de emisión (contingencia)</span>
+            <input
+              className="input"
+              type="datetime-local"
+              value={canBackdateInvoice ? saleDate : nowLocalDatetime()}
+              max={nowLocalDatetime()}
+              disabled={!canBackdateInvoice}
+              onChange={(e) => setSaleDate(e.target.value)}
+            />
+            <small style={{ color: '#6c757d' }}>
+              {canBackdateInvoice
+                ? 'Evento de contingencia: puede registrar la fecha real de la venta.'
+                : 'Se usa la fecha y hora actual.'}
+            </small>
+          </label>
+          <label className="field">
             <span>Moneda</span>
             <select className="input" value={money} onChange={(e) => setMoney(e.target.value)}>
               <option value="Bs">Bolivianos (Bs)</option>
@@ -499,6 +652,73 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
             ))}
           </div>
         </div>
+
+        {isMinorSales && (
+          <div className="minor-sales-box">
+            <div className="minor-sales-head">
+              <div>
+                <strong>Ventas menores pendientes (total &lt; 5 Bs)</strong>{' '}
+                {minorLoading ? (
+                  <span>Cargando…</span>
+                ) : minorError ? (
+                  <span className="error-text">{minorError}</span>
+                ) : (
+                  <span>
+                    — {minorSales.length} venta(s),{' '}
+                    {formatNumber(
+                      minorSales.reduce((acc, s) => acc + factor(s.total), 0),
+                      decimals.total,
+                    )}{' '}
+                    Bs
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => void loadMinorSales()}
+                disabled={minorLoading}
+              >
+                Recargar
+              </button>
+            </div>
+
+            {!minorLoading && !minorError && minorSales.length === 0 && (
+              <div className="notice">
+                No hay ventas pendientes con total menor a 5 Bs.
+              </div>
+            )}
+
+            {minorSales.length > 0 && (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Venta</th>
+                      <th>Tipo</th>
+                      <th>Fecha</th>
+                      <th>Cliente</th>
+                      <th>Detalles</th>
+                      <th className="text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {minorSales.map((s) => (
+                      <tr key={s.id}>
+                        <td>#{s.saleNum}</td>
+                        <td>{s.saleType}</td>
+                        <td>{formatDateTimeStamp(s.saleDate)}</td>
+                        <td>{s.customer?.invoiceName ?? s.customer?.nit ?? '—'}</td>
+                        <td>{s.saleDetails.length}</td>
+                        <td className="text-right">{formatNumber(s.total, decimals.total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
 
         {showCustomer && (
           <div className="grid grid-2 customer-box">
@@ -551,6 +771,13 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
         )}
 
         <h4 className="section-title">DETALLE DE VENTA</h4>
+        {isMinorSales && details.length > 0 && (
+          <div className="notice" style={{ marginBottom: 8 }}>
+            Detalles cargados automáticamente desde {minorSales.length} venta(s) menor(es)
+            pendiente(s). No se editan aquí porque la factura se genera con los datos
+            registrados en la venta.
+          </div>
+        )}
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -568,9 +795,15 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
               {details.map((d, i) => (
                 <tr key={i}>
                   <td>
-                    <button className="btn btn-danger btn-sm" onClick={() => removeDetail(i)}>
-                      Eliminar
-                    </button>
+                    {d.locked ? (
+                      <span className="badge" title="Detalle de una venta menor">
+                        Venta #{minorSaleNumById.get(d.minor_sale_id ?? 0) ?? '—'}
+                      </span>
+                    ) : (
+                      <button className="btn btn-danger btn-sm" onClick={() => removeDetail(i)}>
+                        Eliminar
+                      </button>
+                    )}
                   </td>
                   <td>
                     <div className="code-line">
@@ -585,6 +818,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                       min={0}
                       step="0.01"
                       value={d.amount}
+                      disabled={d.locked}
                       onChange={(e) => updateDetail(i, { amount: factor(e.target.value) })}
                     />
                   </td>
@@ -596,6 +830,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                       min={0}
                       step="0.01"
                       value={d.selling_price}
+                      disabled={d.locked}
                       onChange={(e) => updateDetail(i, { selling_price: factor(e.target.value) })}
                     />
                   </td>
@@ -606,12 +841,14 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                       min={0}
                       step="0.01"
                       value={d.discount}
+                      disabled={d.locked}
                       onChange={(e) => updateDetail(i, { discount: factor(e.target.value) })}
                     />
                   </td>
                   <td className="text-right">{formatNumber(d.subtotal, decimals.price)}</td>
                 </tr>
               ))}
+              {!isMinorSales && (
               <tr className="draft-row">
                 <td>
                   <button className="btn btn-success btn-sm" onClick={addDetail}>
@@ -620,6 +857,13 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                 </td>
                 <td>
                   <ProductSearch onSelect={selectProduct} />
+                  <input
+                    type="text"
+                    className="input input-sm mt-1"
+                    value={draft.description}
+                    onChange={(e) => setDraft({ ...draft, description: e.target.value, product_name: e.target.value })}
+                    placeholder="Descripción"
+                  />
                 </td>
                 <td>
                   <input
@@ -657,6 +901,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                 </td>
                 <td className="text-right">{formatNumber(draft.subtotal, decimals.price)}</td>
               </tr>
+              )}
             </tbody>
             <tfoot>
               <tr>
@@ -676,6 +921,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                     min={0}
                     step="0.01"
                     value={discount}
+                    disabled={isMinorSales}
                     onChange={(e) => setDiscount(factor(e.target.value))}
                   />
                 </td>
@@ -729,13 +975,16 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
 
         <h4 className="section-title">Inventario</h4>
         <div className="checkbox-row">
-          <label className={`checkbox ${withdrawInventory ? 'checked' : ''}`}>
+          <label className={`checkbox ${!isMinorSales && withdrawInventory ? 'checked' : ''}`}>
             <input
               type="checkbox"
-              checked={withdrawInventory}
+              checked={!isMinorSales && withdrawInventory}
+              disabled={isMinorSales}
               onChange={() => setWithdrawInventory((v) => !v)}
             />
-            Descontar inventario (1: descuento de inventario / 0: sin descuento)
+            {isMinorSales
+              ? 'Sin descuento de inventario (las ventas menores ya lo descontaron)'
+              : 'Descontar inventario (1: descuento de inventario / 0: sin descuento)'}
           </label>
         </div>
 

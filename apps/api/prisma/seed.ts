@@ -75,9 +75,10 @@ const PERMISSIONS = [
   { name: 'reports.kardex', description: 'Ver reporte de kardex', module: 'reports', action: 'kardex' },
   { name: 'reports.balance', description: 'Ver reporte de balance de inventario', module: 'reports', action: 'balance' },
 
-  // SIAT
+  // SIAT y Catálogos
   { name: 'siat.read',   description: 'Ver estado SIAT y catálogos', module: 'siat', action: 'read' },
   { name: 'siat.manage', description: 'Gestionar SIAT (sincronizaciones, cuis, cufd, certificados)', module: 'siat', action: 'manage' },
+  { name: 'catalog.read', description: 'Ver catálogos paramétricos SIAT', module: 'catalog', action: 'read' },
 
   // Significant Events
   { name: 'significant_event.read',   description: 'Ver eventos significativos', module: 'significant_event', action: 'read' },
@@ -116,7 +117,7 @@ const ROLES = [
       'inventory_entry', 'inventory_exit',
       'warehouse.read', 'warehouse.create', 'warehouse.update', 'warehouse.delete',
       'product.read', 'product.create', 'product.update', 'product.delete',
-      'siat.read', 'siat.manage',
+      'siat.read', 'siat.manage', 'catalog.read',
       'significant_event.read', 'significant_event.create', 'significant_event.update', 'significant_event.delete',
       'contingency.read', 'contingency.create', 'contingency.update', 'contingency.delete',
       'reports.read', 'reports.export', 'reports.stock', 'reports.kardex', 'reports.balance',
@@ -137,7 +138,7 @@ const ROLES = [
       'inventory_entry', 'inventory_exit',
       'warehouse.read', 'warehouse.create', 'warehouse.update', 'warehouse.delete',
       'product.read', 'product.create', 'product.update', 'product.delete',
-      'siat.read', 'siat.manage',
+      'siat.read', 'siat.manage', 'catalog.read',
       'significant_event.read', 'significant_event.create', 'significant_event.update', 'significant_event.delete',
       'contingency.read', 'contingency.create', 'contingency.update', 'contingency.delete',
       'reports.read', 'reports.export', 'reports.stock', 'reports.kardex', 'reports.balance',
@@ -155,6 +156,8 @@ const ROLES = [
       'warehouse.read',
       'product.read',
       'siat.read',
+      'catalog.read',
+      'significant_event.read',
       'reports.read', 'reports.stock', 'reports.kardex', 'reports.balance',
     ],
   },
@@ -373,6 +376,14 @@ async function main(): Promise<void> {
     },
   });
 
+  // ---- Métodos de pago (paramétrica SIAT tipoMetodoPago) ----
+  // Necesarios para resolver métodos simples y combinados
+  // (EFECTIVO-TARJETA, EFECTIVO – GIFT CARD, TARJETA – GIFT, etc.).
+  if ((await prisma.paymentMethodType.count()) === 0) {
+    await prisma.paymentMethodType.createMany({ data: PAYMENT_METHOD_TYPES });
+    console.log(`Métodos de pago sembrados: ${PAYMENT_METHOD_TYPES.length}`);
+  }
+
   const city = await prisma.city.upsert({
     where: { id: 1 },
     update: {},
@@ -426,6 +437,27 @@ async function main(): Promise<void> {
     update: {},
     create: { id: 1, name: 'Tipo Producto', description: 'Tipo Producto', state: 1 },
   });
+
+  // El seed inserta ids explícitos (clientes, catálogos, empresa...), por lo que
+  // las secuencias de autoincremento quedan en 1. Se sincronizan para que los
+  // inserts posteriores (p. ej. un cliente nuevo al emitir) no colisionen.
+  await prisma.$executeRawUnsafe(`
+    DO $$
+    DECLARE r record; m bigint;
+    BEGIN
+      FOR r IN SELECT c.table_name AS t FROM information_schema.columns c
+               WHERE c.table_schema = 'public' AND c.column_name = 'id'
+                 AND c.column_default LIKE 'nextval(%'
+      LOOP
+        EXECUTE format('SELECT COALESCE(max(id),0) FROM %I', r.t) INTO m;
+        IF m = 0 THEN
+          PERFORM setval(pg_get_serial_sequence(r.t,'id'), 1, false);
+        ELSE
+          PERFORM setval(pg_get_serial_sequence(r.t,'id'), m, true);
+        END IF;
+      END LOOP;
+    END $$;
+  `);
 
   console.log('Seed completado: usuarios, roles, permisos, empresa, punto de venta, almacén, clientes, grupo/modelo/tipo producto.');
 }

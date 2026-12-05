@@ -2,7 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { gzipSync } from 'zlib';
 import { SiatConfigService } from './siat-config.service';
-import { SiatSoapClient, ParamsRecepcionPaqueteFactura, ParamsValidacionPaqueteFactura } from './siat-soap.client';
+import {
+  SiatSoapClient,
+  ParamsRecepcionPaqueteFactura,
+  ParamsValidacionPaqueteFactura,
+  ParamsAnulacionFactura,
+  ParamsVerificacionEstadoFactura,
+  RespuestaAnulacionFactura,
+} from './siat-soap.client';
 import { firmarFacturaXml } from './firma-xml';
 
 /**
@@ -42,6 +49,14 @@ export interface VerificarComunicacionResult {
   transaccion: boolean;
   codigo?: number;
   descripcion?: string;
+}
+
+export interface AnulacionFacturaResult {
+  transaccion: boolean;
+  codigoEstado?: number;
+  codigoRecepcion?: string;
+  codigoDescripcion?: string;
+  errores?: unknown[];
 }
 
 @Injectable()
@@ -91,6 +106,57 @@ export class SiatEmisionClient {
     const r = await this.soap.recepcionFactura(cfg, {
       ...request,
       codigoPuntoVenta: cfg.codigoPuntoVenta,
+    });
+    return {
+      transaccion: r.transaccion,
+      codigoEstado: r.codigoEstado,
+      codigoRecepcion: r.codigoRecepcion,
+      codigoDescripcion: r.codigoDescripcion,
+      errores: r.mensajes,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Verificación del estado de una factura
+  // ---------------------------------------------------------------------------
+
+  async verificacionEstadoFactura(
+    params: Omit<ParamsVerificacionEstadoFactura, 'codigoPuntoVenta' | 'codigoSucursal'> & {
+      codigoPuntoVenta?: number;
+      codigoSucursal?: number;
+    },
+  ): Promise<RecepcionFacturaResult> {
+    const cfg = await this.config.get();
+    if (!cfg.enabled) {
+      return { transaccion: true, codigoEstado: 908, codigoDescripcion: 'VALIDADA' };
+    }
+    const r = await this.soap.verificacionEstadoFactura(cfg, {
+      ...params,
+      codigoPuntoVenta: params.codigoPuntoVenta ?? cfg.codigoPuntoVenta,
+      codigoSucursal: params.codigoSucursal ?? cfg.codigoSucursal,
+    });
+    return {
+      transaccion: r.transaccion,
+      codigoEstado: r.codigoEstado,
+      codigoRecepcion: r.codigoRecepcion,
+      codigoDescripcion: r.codigoDescripcion,
+      errores: r.mensajes,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Anulación de factura
+  // ---------------------------------------------------------------------------
+
+  async anulacionFactura(params: ParamsAnulacionFactura): Promise<AnulacionFacturaResult> {
+    const cfg = await this.config.get();
+    if (!cfg.enabled) {
+      return { transaccion: true, codigoEstado: 905, codigoDescripcion: 'ANULADA' };
+    }
+    const r = await this.soap.anulacionFactura(cfg, {
+      ...params,
+      codigoPuntoVenta: params.codigoPuntoVenta ?? cfg.codigoPuntoVenta,
+      codigoSucursal: params.codigoSucursal ?? cfg.codigoSucursal,
     });
     return {
       transaccion: r.transaccion,
@@ -180,7 +246,7 @@ export class SiatEmisionClient {
   prepararPaqueteFacturas(xmls: string[]): { archivo: string; hashArchivo: string; cantidadFacturas: number } {
     const { execFileSync } = require('child_process');
     const pathMod = require('path');
-    const { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } = require('fs');
+    const { mkdirSync, writeFileSync, readFileSync, rmSync } = require('fs');
     const { randomBytes } = require('crypto');
 
     const tmpDir = pathMod.join(process.cwd(), 'tmp_tar_' + randomBytes(6).toString('hex'));
@@ -190,19 +256,23 @@ export class SiatEmisionClient {
       writeFileSync(pathMod.join(tmpDir, `${i}.xml`), xmls[i], 'utf-8');
     }
 
-    const tarPath = pathMod.join(tmpDir, 'paq.tar');
     const files = xmls.map((_, i) => `${i}.xml`);
-    execFileSync('tar', ['cf', tarPath, '-C', tmpDir, ...files]);
+    try {
+      // En Windows, GNU tar interpreta "C:\..." como un host remoto
+      // ("tar: Cannot connect to C: resolve failed"). Se ejecuta tar dentro del
+      // directorio temporal usando solo rutas relativas.
+      execFileSync('tar', ['cf', 'paq.tar', ...files], { cwd: tmpDir });
 
-    const tarBuffer = readFileSync(tarPath);
-    const gz = gzipSync(tarBuffer);
+      const tarBuffer = readFileSync(pathMod.join(tmpDir, 'paq.tar'));
+      const gz = gzipSync(tarBuffer);
 
-    try { rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
-
-    return {
-      archivo: gz.toString('base64'),
-      hashArchivo: createHash('sha256').update(gz).digest('hex'),
-      cantidadFacturas: xmls.length,
-    };
+      return {
+        archivo: gz.toString('base64'),
+        hashArchivo: createHash('sha256').update(gz).digest('hex'),
+        cantidadFacturas: xmls.length,
+      };
+    } finally {
+      try { rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
   }
 }

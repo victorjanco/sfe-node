@@ -49,6 +49,7 @@ export class SaleStoreDto {
   @IsOptional() check_otros?: boolean | number | string;
   @IsOptional() @IsNumber() company_id?: number;
   @IsOptional() @IsNumber() branch_office_id?: number;
+  @IsOptional() @IsNumber() point_sale_id?: number;
   @IsOptional() @IsNumber() activity_id?: number;
   @IsOptional() @IsNumber() sector_document_id?: number;
   @IsOptional() @IsNumber() payment_method_type_id?: number;
@@ -58,4 +59,13 @@ export class SaleStoreDto {
   @IsOptional() @IsNumber() significant_event_id?: number;
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => SaleDetailDto)
   array_detalle?: SaleDetailDto[];
+  /** Ventas de la tabla `sale` (total < 5 Bs) que se agrupan en la factura 99003. */
+  @IsOptional() @IsArray() @IsNumber({}, { each: true }) minor_sale_ids?: number[];
+}
+
+export class AnularFacturaDto {
+  @IsOptional() @IsNumber() invoice_id?: number;
+  @IsOptional() @IsNumber() invoiceId?: number;
+  @IsOptional() @IsNumber() reason_cancellation_id?: number;
+  @IsOptional() @IsNumber() reasonCancellationId?: number;
 }

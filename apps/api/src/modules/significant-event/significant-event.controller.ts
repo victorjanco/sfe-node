@@ -20,6 +20,26 @@ export class SignificantEventController {
   }
 
   @CheckAbility({ action: Action.Read, subject: 'SignificantEvent' })
+  @Get('get_cufds')
+  getCufds(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('start_date') startDateSnake?: string,
+    @Query('end_date') endDateSnake?: string,
+    @Query('pointSaleId') pointSaleId?: string,
+    @Query('point_sale_id') pointSaleIdSnake?: string,
+    @Query('branchOfficeId') branchOfficeId?: string,
+    @Query('branch_office_id') branchOfficeIdSnake?: string,
+  ) {
+    return this.service.getCufdsByDateRange({
+      startDate: startDate || startDateSnake,
+      endDate: endDate || endDateSnake,
+      pointSaleId: (pointSaleId || pointSaleIdSnake) ? Number(pointSaleId || pointSaleIdSnake) : undefined,
+      branchOfficeId: (branchOfficeId || branchOfficeIdSnake) ? Number(branchOfficeId || branchOfficeIdSnake) : undefined,
+    });
+  }
+
+  @CheckAbility({ action: Action.Read, subject: 'SignificantEvent' })
   @Get('get_active_event')
   getActiveEvent(@Query('point_sale_id') pointSaleId?: string) {
     return this.service.getActiveEvent(pointSaleId ? Number(pointSaleId) : undefined);
@@ -59,6 +79,12 @@ export class SignificantEventController {
   @Post('send_invoice_significant_event')
   sendInvoiceSignificantEvent(@Body() body: any) {
     return this.service.sendInvoiceSignificantEvent(Number(body.id));
+  }
+
+  @CheckAbility({ action: Action.Update, subject: 'SignificantEvent' })
+  @Post('verify_invoices')
+  verifyInvoices(@Body() body: { id: number | string }) {
+    return this.service.verifySignificantEventInvoice(Number(body.id));
   }
 
   @CheckAbility({ action: Action.Create, subject: 'SignificantEvent' })

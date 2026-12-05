@@ -25,9 +25,26 @@ export const EXCEPTION_FOREING = 1;
 export const EXCEPTION_MINOR_SALES = 2;
 export const EXCEPTION_TAX_CONTROL = 3;
 
+/**
+ * Motivo de evento significativo (reason_event.classifier_code) usado cuando
+ * el SIAT no responde: "Inaccesibilidad al servicio web de la administración
+ * tributaria". Vigencia de contingencia: 72 h.
+ */
+export const REASON_EVENT_INACCESIBILIDAD_SIAT = '2';
+
+/**
+ * Motivos de evento significativo que permiten emitir con fecha retroactiva
+ * (facturas de contingencia): corte de energía (5), virus/falla de software (6)
+ * y cambio de infraestructura/falla de hardware (7).
+ * Laravel: MethodSiatTrait::get_date_invoice().
+ */
+export const REASON_EVENTS_BACKDATED_INVOICE: readonly string[] = ['5', '6', '7'];
+
 export const SYNC_NO = 2;
 export const SYNC_YES = 1;
 export const NO_CONTINGENCY = 0;
+/** Factura emitida dentro de un CAFC (contingencia). Laravel: Invoice::$CONTINGENCY. */
+export const CONTINGENCY = 1;
 
 export const INVOICE_STATE_VALID = 'V';
 export const INVOICE_STATE_ANULADA = 'A';

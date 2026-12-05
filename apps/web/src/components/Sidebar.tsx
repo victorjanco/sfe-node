@@ -77,6 +77,7 @@ const navConfig: NavItem[] = [
 ];
 
 function filterNavItems(items: NavItem[], permissions: string[]): NavItem[] {
+  const isSuperAdmin = permissions.includes('system.full_access');
   return items
     .map((item) => ({
       ...item,
@@ -84,7 +85,7 @@ function filterNavItems(items: NavItem[], permissions: string[]): NavItem[] {
     }))
     .filter((item) => {
       if (item.children) return item.children.length > 0;
-      return !item.permission || permissions.includes(item.permission);
+      return !item.permission || isSuperAdmin || permissions.includes(item.permission);
     });
 }
 

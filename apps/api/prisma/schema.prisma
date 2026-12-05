@@ -303,7 +303,8 @@ model Customer {
   phone2                   String?
   address                  String?
   email                    String?
-  birthday                 DateTime? @db.Timestamptz(3) identityDocumentTypeId   Int?      @map("identity_document_type_id")
+  birthday                 DateTime? @db.Timestamptz(3)
+  identityDocumentTypeId   Int?      @map("identity_document_type_id")
   cityId                   Int       @map("city_id")
   synchronized             Int       @default(0)
   state                    Int       @default(1)
@@ -992,6 +993,9 @@ model Contingency {
   number           Int
   cafc             String
   amount           Int
+  // Rango de numeración autorizado por el SIAT para este CAFC.
+  quantityInit     Int       @map("quantity_init")
+  quantityFinish   Int       @map("quantity_finish")
   effectiveDate    DateTime @map("effective_date") @db.Timestamptz(3)
   state            Int       @default(1)
   activityId       Int       @map("activity_id")

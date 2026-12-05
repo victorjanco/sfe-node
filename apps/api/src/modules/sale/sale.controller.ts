@@ -1,10 +1,21 @@
-import { Body, Controller, Get, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Request, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { SaleService } from './sale.service';
-import { SaleStoreDto } from './dto/sale.dto';
+import { SaleStoreDto, AnularFacturaDto } from './dto/sale.dto';
 import { SaleQueryDto } from './dto/sale-query.dto';
+import { MinorSaleQueryDto } from './dto/minor-sale-query.dto';
 import { CheckAbility } from '../authorization/decorators/check-ability.decorator';
 import { Action } from '../authorization/enums/action.enum';
+import { SaleContext } from './sale.service';
+
+/** Datos de sesión que el JWT adjunta a la petición. */
+function saleContext(req: any): SaleContext {
+  return {
+    userId: req?.user?.id,
+    branchOfficeId: req?.user?.branchOfficeId,
+    pointSaleId: req?.user?.pointSaleId,
+  };
+}
 
 @Controller('sale')
 export class SaleController {
@@ -44,15 +55,37 @@ export class SaleController {
     return this.saleService.notasVenta();
   }
 
+  /** Ventas pendientes de facturar con total < 5 Bs (factura 99003). */
+  @CheckAbility({ action: Action.Read, subject: 'Sale' })
+  @Get('minor_sales')
+  async minorSales(@Query() q: MinorSaleQueryDto, @Request() req: any) {
+    return this.saleService.minorSales(q, saleContext(req));
+  }
+
   @CheckAbility({ action: Action.Create, subject: 'Sale' })
   @Post('store')
-  async store(@Body() body: SaleStoreDto) {
-    return this.saleService.store(body);
+  async store(@Body() body: SaleStoreDto, @Request() req: any) {
+    return this.saleService.store(body, saleContext(req));
   }
 
   @CheckAbility({ action: Action.Create, subject: 'NoteSale' })
   @Post('store_note')
-  async storeNote(@Body() body: SaleStoreDto) {
-    return this.saleService.storeNote(body);
+  async storeNote(@Body() body: SaleStoreDto, @Request() req: any) {
+    return this.saleService.storeNote(body, saleContext(req));
+  }
+
+  @CheckAbility({ action: Action.Delete, subject: 'Sale' })
+  @Post('anular')
+  async anular(@Body() body: AnularFacturaDto, @Request() req: any) {
+    return this.saleService.anularFactura(body, req?.user?.id);
+  }
+
+  @CheckAbility({ action: Action.Read, subject: 'Sale' })
+  @Post(':id/send-email')
+  async sendEmail(
+    @Param('id', ParseIntPipe) id: number,
+    @Body('email') email?: string,
+  ) {
+    return this.saleService.sendInvoiceEmailManual(id, email);
   }
 }

@@ -42,6 +42,17 @@ export class CaslAbilityFactory {
       can(Action.Read, 'NoteSale');
     }
 
+    // Catálogos paramétricos SIAT y Eventos Significativos:
+    // Esenciales para operar la pantalla de ventas (SaleForm) y consultar contingencias
+    if (
+      user.permissions.includes('siat.read') ||
+      user.permissions.includes('catalog.read') ||
+      user.permissions.some((p) => p.startsWith('sales.') || p.startsWith('inventory.'))
+    ) {
+      can(Action.Read, 'Catalog');
+      can(Action.Read, 'SignificantEvent');
+    }
+
     return build({
       detectSubjectType: (item: object) => item.constructor.name as ExtractSubjectType<Subjects>,
     });

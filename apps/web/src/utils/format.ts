@@ -14,6 +14,18 @@ export const formatDateBO = (iso: string): string =>
     });
 // "21/09/2026, 16:05:11" ✅ sin importar dónde esté el usuario
 
+/** Fecha `YYYY-MM-DD` en hora de Bolivia (para inputs type="date"). */
+export const toDateInputBO = (iso: string | null | undefined): string => {
+    if (!iso) return '';
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: TZ,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date(iso));
+    return parts;
+};
+
 export function factor(value: number | string | null | undefined): number {
   const n = typeof value === 'string' ? parseFloat(value) : Number(value);
   return Number.isFinite(n) ? n : 0;
@@ -35,8 +47,7 @@ export function nowLocalDatetime(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export function formatDate(input: string | null | undefined): string {
-  if (!input) return '-';
+export function formatDate(input: string | null | undefined): string {  if (!input) return '-';
   const d = new Date(input);
   if (isNaN(d.getTime())) return input;
   const p = (n: number) => String(n).padStart(2, '0');

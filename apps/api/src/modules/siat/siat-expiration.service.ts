@@ -88,10 +88,12 @@ export class SiatExpirationService {
       data: { state: DISABLE },
     });
 
-    // Cascada: deshabilitar CUFDs asociados
+    // Cascada: deshabilitar CUFDs asociados.
+    // Laravel (`caducarCufd`) solo apaga `state`; `state2`/`state3` siguen su
+    // propia vigencia (72 h / 15 días) y pueden cerrar eventos significativos.
     await this.prisma.cufd.updateMany({
       where: { cuisId: { in: ids }, state: ENABLE },
-      data: { state: DISABLE, state2: DISABLE, state3: DISABLE },
+      data: { state: DISABLE },
     });
 
     this.logger.warn(`CUIS expirados: ${expired.length}, CUFDs cascada deshabilitados`);

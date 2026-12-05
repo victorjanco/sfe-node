@@ -17,6 +17,11 @@ export class LoginDto {
   @IsOptional()
   @IsNumber()
   branchOfficeId?: number;
+
+  @ApiProperty({ example: 1, required: false })
+  @IsOptional()
+  @IsNumber()
+  pointSaleId?: number;
 }
 
 export class RegisterDto {
@@ -48,5 +53,6 @@ export class AuthResponseDto {
     roles: string[];
     permissions: string[];
     branchOfficeId?: number;
-  } = { id: 0, username: '', email: '', roles: [], permissions: [], branchOfficeId: undefined };
+    pointSaleId?: number;
+  } = { id: 0, username: '', email: '', roles: [], permissions: [], branchOfficeId: undefined, pointSaleId: undefined };
 }

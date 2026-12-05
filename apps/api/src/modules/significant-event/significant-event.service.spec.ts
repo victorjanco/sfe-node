@@ -7,7 +7,7 @@ type FakeSignificantEvent = {
   number: string;
   code: string | null;
   startDate: string;
-  endDate: string;
+  endDate: string | null;
   transaction: boolean;
   transactionReceipt: string | null;
   transactionValidation: string | null;
@@ -26,11 +26,18 @@ type FakeSignificantEvent = {
 
 type FakeInvoice = {
   id: number;
+  invoiceNum?: number | null;
   invoiceDate: string;
   reasonEventCode: string | null;
   state: string;
   synchronizedSiat: number;
   urlXml?: string | null;
+  cuf?: string | null;
+  emissionType?: number;
+  sectorDocumentCode?: string | null;
+  typeInvoiceDocumentCode?: string;
+  pointSaleCode?: string | null;
+  branchOfficeCode?: string | null;
 };
 
 type DbState = {
@@ -45,7 +52,7 @@ type DbState = {
   invoicePackageReceptions: { id: number; number: number; descriptionCode: string | null; stateCode: string | null; receptionCode: string | null; transaction: boolean; amount: number | null; state: number; significantEventId: number }[];
   validations: { id: number; descriptionCode: string | null; stateCode: string | null; receptionCode: string | null; transaction: boolean; state: number; significantEventId: number; receiptPackageInvoiceId: number }[];
   cuis: { id: number; code: string; state: number; branchOfficeId: number; pointSaleId: number }[];
-  cufd: { id: number; code: string; state: number; branchOfficeId: number; pointSaleId: number }[];
+  cufd: { id: number; code: string; state: number; branchOfficeId: number; pointSaleId: number; startDate?: Date; effectiveDate?: Date }[];
   nextId: number;
   txInvoiceUpdates: { where: any; data: any }[];
   txSignificantEventInvoiceUpdates: { where: any; data: any }[];
@@ -68,9 +75,9 @@ function createFakeDb(): DbState {
       { id: 2, branchOfficeId: 2, pointSaleCode: 1, pointSaleName: 'PV SECUNDARIO', state: 1 },
     ],
     invoices: [
-      { id: 100, invoiceDate: '2025-01-15T10:00:00', reasonEventCode: '9', state: 'V', synchronizedSiat: 2 },
-      { id: 101, invoiceDate: '2025-01-16T10:00:00', reasonEventCode: '9', state: 'V', synchronizedSiat: 2 },
-      { id: 102, invoiceDate: '2025-01-17T10:00:00', reasonEventCode: '1', state: 'V', synchronizedSiat: 1 },
+      { id: 100, invoiceNum: 100, invoiceDate: '2025-01-15T10:00:00', reasonEventCode: '9', state: 'V', synchronizedSiat: 2, cuf: 'CUF-100', emissionType: 2, sectorDocumentCode: '1', typeInvoiceDocumentCode: '1', pointSaleCode: '1', branchOfficeCode: '1' },
+      { id: 101, invoiceNum: 101, invoiceDate: '2025-01-16T10:00:00', reasonEventCode: '9', state: 'V', synchronizedSiat: 2, cuf: 'CUF-101', emissionType: 2, sectorDocumentCode: '1', typeInvoiceDocumentCode: '1', pointSaleCode: '1', branchOfficeCode: '1' },
+      { id: 102, invoiceNum: 102, invoiceDate: '2025-01-17T10:00:00', reasonEventCode: '1', state: 'V', synchronizedSiat: 1, cuf: 'CUF-102', emissionType: 2, sectorDocumentCode: '1', typeInvoiceDocumentCode: '1', pointSaleCode: '1', branchOfficeCode: '1' },
     ],
     contingencies: [
       { id: 1, cafc: 'ABC123DEF456G', state: 1 },
@@ -84,7 +91,15 @@ function createFakeDb(): DbState {
       { id: 1, code: 'CUIS-001', state: 1, branchOfficeId: 1, pointSaleId: 1 },
     ],
     cufd: [
-      { id: 1, code: 'CUFD-NEW', state: 1, branchOfficeId: 1, pointSaleId: 1 },
+      {
+        id: 1,
+        code: 'CUFD-NEW',
+        state: 1,
+        branchOfficeId: 1,
+        pointSaleId: 1,
+        startDate: new Date('2024-01-01T00:00:00'),
+        effectiveDate: new Date('2030-01-01T00:00:00'),
+      },
     ],
     nextId: 10,
     txInvoiceUpdates: [],
@@ -122,6 +137,18 @@ function buildPrisma(db: DbState) {
                 }))
             : undefined,
         }));
+      },
+      findFirst: async ({ where, include }: any) => {
+        let items = [...db.significantEvents];
+        if (where?.state !== undefined) items = items.filter((e) => e.state === where.state);
+        if (where?.pointSaleId !== undefined) items = items.filter((e) => e.pointSaleId === where.pointSaleId);
+        if (where?.reasonEventId !== undefined) items = items.filter((e) => e.reasonEventId === where.reasonEventId);
+        const event = items[0];
+        if (!event) return null;
+        return {
+          ...event,
+          reasonEvent: db.reasonEvents.find((r) => r.id === event.reasonEventId) ?? null,
+        };
       },
       findUnique: async ({ where, include }: any) => {
         const event = db.significantEvents.find((e) => e.id === where.id);
@@ -174,6 +201,7 @@ function buildPrisma(db: DbState) {
     pointSale: {
       findFirst: async ({ where }: any) =>
         db.pointSales.find((p) => p.branchOfficeId === where.branchOfficeId && p.state === (where.state ?? 1)) ?? null,
+      findUnique: async ({ where }: any) => db.pointSales.find((p) => p.id === where.id) ?? null,
     },
     invoice: {
       findMany: async ({ where }: any) => {
@@ -204,6 +232,15 @@ function buildPrisma(db: DbState) {
       },
     },
     significantEventContingency: {
+      findFirst: async ({ where }: any) => {
+        const item = db.significantEventContingencies.find(
+          (c) => c.significantEventId === where?.significantEventId,
+        );
+        if (!item) return null;
+        // `contingency` se incluye para resolveCafcForEvent.
+        const contingency = db.contingencies?.find((c) => c.id === item.contingencyId) ?? null;
+        return { ...item, contingency };
+      },
       create: async ({ data }: any) => {
         const record = { id: db.nextId++, ...data };
         db.significantEventContingencies.push(record);
@@ -289,8 +326,28 @@ function buildPrisma(db: DbState) {
         if (where?.state !== undefined) items = items.filter((c) => c.state === where.state);
         if (where?.branchOfficeId !== undefined) items = items.filter((c) => c.branchOfficeId === where.branchOfficeId);
         if (where?.pointSaleId !== undefined) items = items.filter((c) => c.pointSaleId === where.pointSaleId);
+        if (where?.code !== undefined) items = items.filter((c) => c.code === where.code);
+        if (where?.startDate?.lte) items = items.filter((c) => !c.startDate || c.startDate <= where.startDate.lte);
+        if (where?.effectiveDate?.gte) items = items.filter((c) => !c.effectiveDate || c.effectiveDate >= where.effectiveDate.gte);
+        if (where?.state2 !== undefined) items = items.filter((c) => c.state === where.state2);
+        if (where?.state3 !== undefined) items = items.filter((c) => c.state === where.state3);
         if (orderBy?.id === 'desc') items.sort((a, b) => b.id - a.id);
         return items[0] ?? null;
+      },
+      findMany: async ({ where, orderBy, take }: any) => {
+        let items = [...db.cufd];
+        if (where?.state !== undefined) items = items.filter((c) => c.state === where.state);
+        if (where?.branchOfficeId !== undefined) items = items.filter((c) => c.branchOfficeId === where.branchOfficeId);
+        if (where?.pointSaleId !== undefined) items = items.filter((c) => c.pointSaleId === where.pointSaleId);
+        if (where?.code !== undefined) items = items.filter((c) => c.code === where.code);
+        if (where?.startDate?.lte) items = items.filter((c) => !c.startDate || c.startDate <= where.startDate.lte);
+        if (where?.effectiveDate?.gte) items = items.filter((c) => !c.effectiveDate || c.effectiveDate >= where.effectiveDate.gte);
+        if (orderBy?.id === 'desc') items.sort((a, b) => b.id - a.id);
+        if (take) items = items.slice(0, take);
+        return items;
+      },
+      findUnique: async ({ where }: any) => {
+        return db.cufd.find((c) => c.id === where.id) ?? null;
       },
     },
     $transaction: async (fnOrArray: any) => {
@@ -308,13 +365,18 @@ function makeService(db: DbState): SignificantEventService {
     registroEventoSignificativo: async () => ({ transaccion: true, codigoRecepcionEventoSignificativo: 'EVT-001' }),
     recepcionPaqueteFactura: async () => ({ transaccion: true, codigoEstado: 906, codigoRecepcion: 'REC-001' }),
     validacionRecepcionPaqueteFactura: async () => ({ transaccion: true, codigoEstado: 907, codigoRecepcion: 'VAL-001' }),
+    verificacionEstadoFactura: async () => ({ transaccion: true, codigoEstado: 690, codigoDescripcion: 'VALIDA' }),
     prepararPaqueteFacturas: (xmls: string[]) => ({
       archivo: 'base64data',
       hashArchivo: 'sha256hash',
       cantidadFacturas: xmls.length,
     }),
   } as never;
-  return new SignificantEventService(prisma, mockSiatEmision);
+  const service = new SignificantEventService(prisma, mockSiatEmision);
+  // Los tests no escriben XMLs reales en disco; el paquete usa stubs.
+  (service as unknown as { readInvoiceXml: (url: string, label: string | number) => string }).readInvoiceXml =
+    () => '<factura/>';
+  return service;
 }
 
 describe('SignificantEventService', () => {
@@ -377,22 +439,176 @@ describe('SignificantEventService', () => {
     });
   });
 
-  describe('create', () => {
-    it('crea un evento significativo con datos válidos', async () => {
+  describe('findOrCreateActiveEvent', () => {
+    it('crea el evento con el CUFD de evento recibido', async () => {
       const db = createFakeDb();
+      const service = makeService(db);
+
+      const result = await service.findOrCreateActiveEvent({
+        reasonEventId: 2,
+        branchOfficeId: 1,
+        pointSaleId: 1,
+        sectorDocumentId: 1,
+        nowDate: new Date('2025-06-01T10:00:00Z'),
+        cufdEvent: 'CUFD-EVENTO-001',
+      });
+
+      expect(result.cufdEvent).toBe('CUFD-EVENTO-001');
+      expect(result.reasonEventCode).toBe('1');
+      expect(result.startDate).toEqual(new Date('2025-06-01T10:00:00Z'));
+      expect(result.endDate).toBeNull();
+      expect(result.number).toBe('1');
+    });
+
+    it('elige el CUFD que cubre la fecha del evento si no se recibe uno', async () => {
+      const db = createFakeDb();
+      db.cufd = [
+        {
+          id: 3,
+          code: 'CUFD-CUBRE',
+          state: 1,
+          branchOfficeId: 1,
+          pointSaleId: 1,
+          startDate: new Date('2025-05-31T00:00:00Z'),
+          effectiveDate: new Date('2025-06-02T00:00:00Z'),
+        },
+      ];
+      const service = makeService(db);
+
+      const result = await service.findOrCreateActiveEvent({
+        reasonEventId: 2,
+        branchOfficeId: 1,
+        pointSaleId: 1,
+        sectorDocumentId: 1,
+        nowDate: new Date('2025-06-01T10:00:00Z'),
+      });
+
+      expect(result.cufdEvent).toBe('CUFD-CUBRE');
+    });
+
+    it('falla si ningún CUFD cubre la fecha del evento', async () => {
+      const db = createFakeDb();
+      db.cufd = [
+        {
+          id: 3,
+          code: 'CUFD-VIEJO',
+          state: 1,
+          branchOfficeId: 1,
+          pointSaleId: 1,
+          startDate: new Date('2025-01-01T00:00:00Z'),
+          effectiveDate: new Date('2025-01-02T00:00:00Z'),
+        },
+      ];
+      const service = makeService(db);
+
+      await expect(
+        service.findOrCreateActiveEvent({
+          reasonEventId: 2,
+          branchOfficeId: 1,
+          pointSaleId: 1,
+          sectorDocumentId: 1,
+          nowDate: new Date('2025-06-01T10:00:00Z'),
+        }),
+      ).rejects.toThrow(/No hay un CUFD vigente para la fecha del evento/);
+    });
+
+    it('reutiliza el evento activo sin sobrescribir su CUFD', async () => {
+      const db = createFakeDb();
+      db.significantEvents = [
+        { id: 7, number: '3', code: null, startDate: '2025-05-01', endDate: null, transaction: false, transactionReceipt: null, transactionValidation: null, cufdEvent: 'CUFD-ORIGINAL', cufd: null, reasonEventCode: '1', branchOfficeCode: '1', pointSaleCode: '1', reasonEventId: 2, branchOfficeId: 1, pointSaleId: 1, sectorDocumentId: 1, state: 1 },
+      ];
+      const service = makeService(db);
+
+      const result = await service.findOrCreateActiveEvent({
+        reasonEventId: 2,
+        branchOfficeId: 1,
+        pointSaleId: 1,
+        cufdEvent: 'CUFD-NUEVO',
+      });
+
+      expect(result.id).toBe(7);
+      expect(result.cufdEvent).toBe('CUFD-ORIGINAL');
+      expect(db.significantEvents).toHaveLength(1);
+    });
+  });
+
+  describe('create', () => {
+    it('crea un evento con cufdId válido y asigna cufdEvent y cufdEventId', async () => {
+      const db = createFakeDb();
+      db.cufd = [
+        {
+          id: 5,
+          code: 'CUFD-VIGENTE-123',
+          state: 1,
+          branchOfficeId: 1,
+          pointSaleId: 1,
+          startDate: new Date('2025-06-01T00:00:00'),
+          effectiveDate: new Date('2025-06-02T00:00:00'),
+        },
+      ];
       const service = makeService(db);
       const result = await service.create({
         reasonEventId: 1,
-        startDate: '2025-06-01T00:00:00',
-        endDate: '2025-06-30T23:59:59',
+        startDate: '2025-06-01T08:00:00',
+        endDate: '2025-06-01T12:00:00',
         branchOfficeId: 1,
         pointSaleId: 1,
+        cufdId: 5,
       });
-      expect(result.id).toBeDefined();
-      expect(result.number).toBe('1');
-      expect(result.reasonEventCode).toBe('9');
-      expect(result.branchOfficeCode).toBe('1');
-      expect(result.state).toBe(1);
+      expect(result.cufdEvent).toBe('CUFD-VIGENTE-123');
+      expect((result as any).cufdEventId).toBe(5);
+    });
+
+    it('rechaza si la fecha de inicio es anterior a la fecha de inicio del CUFD', async () => {
+      const db = createFakeDb();
+      db.cufd = [
+        {
+          id: 5,
+          code: 'CUFD-VIGENTE-123',
+          state: 1,
+          branchOfficeId: 1,
+          pointSaleId: 1,
+          startDate: new Date('2025-06-01T10:00:00'),
+          effectiveDate: new Date('2025-06-02T00:00:00'),
+        },
+      ];
+      const service = makeService(db);
+      await expect(
+        service.create({
+          reasonEventId: 1,
+          startDate: '2025-06-01T08:00:00',
+          endDate: '2025-06-01T12:00:00',
+          branchOfficeId: 1,
+          pointSaleId: 1,
+          cufdId: 5,
+        }),
+      ).rejects.toThrow('Fecha Inicio debe ser superior o igual a la Fecha del Cufd');
+    });
+
+    it('rechaza si la fecha fin es posterior a la fecha fin del CUFD', async () => {
+      const db = createFakeDb();
+      db.cufd = [
+        {
+          id: 5,
+          code: 'CUFD-VIGENTE-123',
+          state: 1,
+          branchOfficeId: 1,
+          pointSaleId: 1,
+          startDate: new Date('2025-06-01T00:00:00'),
+          effectiveDate: new Date('2025-06-01T10:00:00'),
+        },
+      ];
+      const service = makeService(db);
+      await expect(
+        service.create({
+          reasonEventId: 1,
+          startDate: '2025-06-01T08:00:00',
+          endDate: '2025-06-01T12:00:00',
+          branchOfficeId: 1,
+          pointSaleId: 1,
+          cufdId: 5,
+        }),
+      ).rejects.toThrow('Fecha Fin debe ser inferior o igual a la Fecha Fin del Cufd');
     });
 
     it('incrementa el número del evento', async () => {
@@ -511,8 +727,8 @@ describe('SignificantEventService', () => {
         endDate: '2025-07-31',
         cufdEvent: 'CUFD-001',
       });
-      expect(result.startDate).toBe('2025-07-01');
-      expect(result.endDate).toBe('2025-07-31');
+      expect(new Date(result.startDate).toISOString().slice(0, 10)).toBe('2025-07-01');
+      expect(new Date(result.endDate as unknown as string).toISOString().slice(0, 10)).toBe('2025-07-31');
       expect(result.cufdEvent).toBe('CUFD-001');
     });
 
@@ -549,6 +765,40 @@ describe('SignificantEventService', () => {
       const db = createFakeDb();
       const service = makeService(db);
       await expect(service.remove(999)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('getCufdsByDateRange', () => {
+    it('retorna CUFDs vigentes en el rango de fecha para un punto de venta', async () => {
+      const db = createFakeDb();
+      db.cufd = [
+        {
+          id: 1,
+          code: 'CUFD-MATCH',
+          state: 1,
+          branchOfficeId: 1,
+          pointSaleId: 1,
+          startDate: new Date('2025-06-01T00:00:00'),
+          effectiveDate: new Date('2025-06-02T00:00:00'),
+        },
+        {
+          id: 2,
+          code: 'CUFD-OTHER-PS',
+          state: 1,
+          branchOfficeId: 1,
+          pointSaleId: 2,
+          startDate: new Date('2025-06-01T00:00:00'),
+          effectiveDate: new Date('2025-06-02T00:00:00'),
+        },
+      ];
+      const service = makeService(db);
+      const result = await service.getCufdsByDateRange({
+        startDate: '2025-06-01T15:00:00',
+        pointSaleId: 1,
+        branchOfficeId: 1,
+      });
+      expect(result).toHaveLength(1);
+      expect(result[0].code).toBe('CUFD-MATCH');
     });
   });
 
@@ -729,6 +979,65 @@ describe('SignificantEventService', () => {
       expect(db.significantEvents[0].code).toBe('EVT-001');
     });
 
+    it('cierra el evento con la última factura + 1s y guarda el CUFD usado', async () => {
+      const db = createFakeDb();
+      db.significantEvents = [
+        { id: 1, number: '1', code: null, startDate: '2025-01-01', endDate: null, transaction: false, transactionReceipt: null, transactionValidation: null, cufdEvent: 'CUFD-EVENTO', cufd: null, reasonEventCode: '9', branchOfficeCode: '1', pointSaleCode: '1', reasonEventId: 1, branchOfficeId: 1, pointSaleId: 1, sectorDocumentId: null, state: 1 },
+      ];
+      db.significantEventInvoices = [
+        { id: 1, state: 1, synchronizedSiat: 2, significantEventId: 1, invoiceId: 100 },
+      ];
+      db.invoices = [
+        { id: 100, invoiceDate: '2025-01-15T10:00:00', reasonEventCode: '9', state: 'V', synchronizedSiat: 2, urlXml: 'facturas/1/100' },
+      ];
+
+      let registro: Record<string, unknown> | undefined;
+      const service = makeService(db);
+      (service as unknown as { siatEmision: Record<string, unknown> }).siatEmision =
+        {
+          registroEventoSignificativo: async (params: Record<string, unknown>) => {
+            registro = params;
+            return { transaccion: true, codigoRecepcionEventoSignificativo: 'EVT-001' };
+          },
+          recepcionPaqueteFactura: async () => ({ transaccion: true, codigoEstado: 906, codigoRecepcion: 'REC-001' }),
+          validacionRecepcionPaqueteFactura: async () => ({ transaccion: true, codigoEstado: 907, codigoRecepcion: 'VAL-001' }),
+          prepararPaqueteFacturas: (xmls: string[]) => ({ archivo: 'x', hashArchivo: 'y', cantidadFacturas: xmls.length }),
+        };
+
+      await service.sendInvoiceSignificantEvent(1);
+
+      expect(db.significantEvents[0].endDate).toEqual(new Date('2025-01-15T10:00:01'));
+      expect(db.significantEvents[0].cufd).toBe('CUFD-NEW');
+      expect(registro?.fechaHoraFinEvento).toBe('2025-01-15T10:00:01.461');
+      expect(registro?.cufdEvento).toBe('CUFD-EVENTO');
+    });
+
+    it('envía el CAFC vinculado al evento en la recepción del paquete', async () => {
+      const db = createFakeDb();
+      db.significantEvents = [
+        { id: 1, number: '1', code: 'EVT-001', startDate: '2025-01-01', endDate: '2025-01-31', transaction: true, transactionReceipt: null, transactionValidation: null, cufdEvent: 'CUFD-001', cufd: null, reasonEventCode: '5', branchOfficeCode: '1', pointSaleCode: '1', reasonEventId: 1, branchOfficeId: 1, pointSaleId: 1, sectorDocumentId: null, state: 1 },
+      ];
+      db.significantEventInvoices = [
+        { id: 1, state: 1, synchronizedSiat: 2, significantEventId: 1, invoiceId: 100 },
+      ];
+      db.invoices = [
+        { id: 100, invoiceDate: '2025-01-15T10:00:00', reasonEventCode: '5', state: 'V', synchronizedSiat: 2, urlXml: 'facturas/1/100' },
+      ];
+      db.contingencies = [{ id: 1, cafc: 'ABC123DEF456G', state: 1 }];
+      db.significantEventContingencies = [{ id: 1, significantEventId: 1, contingencyId: 1 }];
+
+      let recepcion: Record<string, unknown> | undefined;
+      const service = makeService(db);
+      const siat = (service as unknown as { siatEmision: Record<string, any> }).siatEmision;
+      siat.recepcionPaqueteFactura = async (params: Record<string, unknown>) => {
+        recepcion = params;
+        return { transaccion: true, codigoEstado: 906, codigoRecepcion: 'REC-001' };
+      };
+
+      await service.sendInvoiceSignificantEvent(1);
+      expect(recepcion?.cafc).toBe('ABC123DEF456G');
+    });
+
     it('crea InvoicePackageReception y validación', async () => {
       const db = createFakeDb();
       db.significantEvents = [
@@ -749,6 +1058,140 @@ describe('SignificantEventService', () => {
       expect(db.invoicePackageReceptions[0].receptionCode).toBe('REC-001');
       expect(db.validations).toHaveLength(1);
       expect(db.validations[0].transaction).toBe(true);
+    });
+
+    it('no marca las facturas como sincronizadas si la validación falla', async () => {
+      const db = createFakeDb();
+      db.significantEvents = [
+        { id: 1, number: '1', code: 'EVT-001', startDate: '2025-01-01', endDate: '2025-01-31', transaction: true, transactionReceipt: null, transactionValidation: null, cufdEvent: 'CUFD-001', cufd: null, reasonEventCode: '9', branchOfficeCode: '1', pointSaleCode: '1', reasonEventId: 1, branchOfficeId: 1, pointSaleId: 1, sectorDocumentId: null, state: 1 },
+      ];
+      db.significantEventInvoices = [
+        { id: 1, state: 1, synchronizedSiat: 2, significantEventId: 1, invoiceId: 100 },
+      ];
+      db.invoices = [
+        { id: 100, invoiceDate: '2025-01-15T10:00:00', reasonEventCode: '9', state: 'V', synchronizedSiat: 2, urlXml: 'facturas/1/100' },
+      ];
+
+      const service = makeService(db);
+      const siat = (service as unknown as { siatEmision: Record<string, any> }).siatEmision;
+      siat.validacionRecepcionPaqueteFactura = async () => ({
+        transaccion: false,
+        codigoEstado: 902,
+        codigoDescripcion: 'RECHAZADA',
+      });
+
+      await expect(service.sendInvoiceSignificantEvent(1)).rejects.toThrow(/no fue validado/);
+      expect(db.invoices[0].synchronizedSiat).toBe(2);
+      expect(db.significantEventInvoices[0].synchronizedSiat).toBe(2);
+      expect(db.validations).toHaveLength(0);
+    });
+  });
+
+  describe('verifySignificantEventInvoice', () => {
+    const eventWithInvoice = (sync = 2) => {
+      const db = createFakeDb();
+      db.significantEvents = [
+        { id: 1, number: '1', code: 'EVT-001', startDate: '2025-01-01', endDate: '2025-01-31', transaction: true, transactionReceipt: null, transactionValidation: null, cufdEvent: 'CUFD-001', cufd: null, reasonEventCode: '9', branchOfficeCode: '1', pointSaleCode: '1', reasonEventId: 1, branchOfficeId: 1, pointSaleId: 1, sectorDocumentId: null, state: 1 },
+      ];
+      db.significantEventInvoices = [
+        { id: 1, state: 1, synchronizedSiat: sync, significantEventId: 1, invoiceId: 100 },
+      ];
+      db.invoices[0].synchronizedSiat = sync;
+      return db;
+    };
+
+    it('marca factura y pivote como sincronizadas cuando el SIAT responde 690 (VALIDA)', async () => {
+      const db = eventWithInvoice(2);
+      const service = makeService(db);
+
+      const result = await service.verifySignificantEventInvoice(1);
+
+      expect(result.verificadas).toBe(1);
+      expect(result.sincronizadas).toBe(1);
+      expect(result.pendientes).toBe(0);
+      expect(result.transactionReceipt).toBe(true);
+      expect(db.invoices[0].synchronizedSiat).toBe(1);
+      expect(db.significantEventInvoices[0].synchronizedSiat).toBe(1);
+      expect(db.significantEvents[0].transactionReceipt).toBe('1');
+    });
+
+    it('deja la factura pendiente y no cierra la recepción si el SIAT la rechaza', async () => {
+      const db = eventWithInvoice(2);
+      const service = makeService(db);
+      const siat = (service as unknown as { siatEmision: Record<string, any> }).siatEmision;
+      siat.verificacionEstadoFactura = async () => ({
+        transaccion: false,
+        codigoEstado: 902,
+        codigoDescripcion: 'RECHAZADA',
+      });
+
+      const result = await service.verifySignificantEventInvoice(1);
+
+      expect(result.sincronizadas).toBe(0);
+      expect(result.pendientes).toBe(1);
+      expect(result.transactionReceipt).toBe(false);
+      expect(db.invoices[0].synchronizedSiat).toBe(2);
+      expect(db.significantEventInvoices[0].synchronizedSiat).toBe(2);
+      expect(db.significantEvents[0].transactionReceipt).toBeNull();
+    });
+
+    it('envía al SIAT los datos de la factura y el CUFD/CUIS vigentes', async () => {
+      const db = eventWithInvoice(2);
+      const service = makeService(db);
+      let captured: Record<string, unknown> | undefined;
+      const siat = (service as unknown as { siatEmision: Record<string, any> }).siatEmision;
+      siat.verificacionEstadoFactura = async (params: Record<string, unknown>) => {
+        captured = params;
+        return { transaccion: true, codigoEstado: 690, codigoDescripcion: 'VALIDA' };
+      };
+
+      await service.verifySignificantEventInvoice(1);
+
+      expect(captured?.cuf).toBe('CUF-100');
+      expect(captured?.cufd).toBe('CUFD-NEW');
+      expect(captured?.cuis).toBe('CUIS-001');
+      expect(captured?.codigoDocumentoSector).toBe(1);
+      expect(captured?.codigoEmision).toBe(1);
+      expect(captured?.tipoFacturaDocumento).toBe(1);
+      expect(captured?.codigoPuntoVenta).toBe(1);
+      expect(captured?.codigoSucursal).toBe(1);
+    });
+
+    it('mantiene el estado si la consulta al SIAT falla (error de red)', async () => {
+      const db = eventWithInvoice(1);
+      const service = makeService(db);
+      const siat = (service as unknown as { siatEmision: Record<string, any> }).siatEmision;
+      siat.verificacionEstadoFactura = async () => {
+        throw new Error('SIAT sin conexión');
+      };
+
+      const result = await service.verifySignificantEventInvoice(1);
+
+      expect(result.results[0].error).toContain('sin conexión');
+      expect(db.invoices[0].synchronizedSiat).toBe(1);
+      expect(db.significantEventInvoices[0].synchronizedSiat).toBe(1);
+    });
+
+    it('lanza error si el evento no existe', async () => {
+      const db = createFakeDb();
+      const service = makeService(db);
+      await expect(service.verifySignificantEventInvoice(999)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('lanza error si el evento no tiene facturas vinculadas', async () => {
+      const db = createFakeDb();
+      db.significantEvents = [
+        { id: 1, number: '1', code: 'EVT-001', startDate: '2025-01-01', endDate: '2025-01-31', transaction: true, transactionReceipt: null, transactionValidation: null, cufdEvent: 'CUFD-001', cufd: null, reasonEventCode: '9', branchOfficeCode: '1', pointSaleCode: '1', reasonEventId: 1, branchOfficeId: 1, pointSaleId: 1, sectorDocumentId: null, state: 1 },
+      ];
+      const service = makeService(db);
+      await expect(service.verifySignificantEventInvoice(1)).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('lanza error si no hay CUFD vigente', async () => {
+      const db = eventWithInvoice(2);
+      db.cufd = [];
+      const service = makeService(db);
+      await expect(service.verifySignificantEventInvoice(1)).rejects.toThrow(/Cufd caducado/);
     });
   });
 });

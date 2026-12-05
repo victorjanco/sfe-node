@@ -21,9 +21,9 @@ export class ProductController {
       where: {
         state: 1,
         OR: [
-          { code: { contains: search } },
-          { tradename: { contains: search } },
-          { genericName: { contains: search } },
+          { code: { contains: search, mode: 'insensitive' } },
+          { tradename: { contains: search, mode: 'insensitive' } },
+          { genericName: { contains: search, mode: 'insensitive' } },
         ],
       },
       include: { unitMeasure: true },
@@ -38,9 +38,9 @@ export class ProductController {
       where: search
         ? {
             OR: [
-              { code: { contains: search } },
-              { tradename: { contains: search } },
-              { genericName: { contains: search } },
+              { code: { contains: search, mode: 'insensitive' } },
+              { tradename: { contains: search, mode: 'insensitive' } },
+              { genericName: { contains: search, mode: 'insensitive' } },
             ],
           }
         : undefined,

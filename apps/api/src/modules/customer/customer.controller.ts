@@ -26,9 +26,9 @@ export class CustomerController {
       where: {
         state: 1,
         OR: [
-          { nit: { contains: search } },
-          { invoiceName: { contains: search } },
-          { name: { contains: search } },
+          { nit:         { contains: search, mode: 'insensitive' } },
+          { invoiceName: { contains: search, mode: 'insensitive' } },
+          { name:        { contains: search, mode: 'insensitive' } },
         ],
       },
       orderBy: { id: 'desc' },
@@ -49,9 +49,9 @@ export class CustomerController {
       where: search
         ? {
             OR: [
-              { nit: { contains: search } },
-              { invoiceName: { contains: search } },
-              { name: { contains: search } },
+              { nit:         { contains: search, mode: 'insensitive' } },
+              { invoiceName: { contains: search, mode: 'insensitive' } },
+              { name:        { contains: search, mode: 'insensitive' } },
             ],
           }
         : undefined,

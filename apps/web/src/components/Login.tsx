@@ -57,7 +57,8 @@ useEffect(() => {
       const res = await apiPost<{ accessToken: string; user: any }>('/auth/login', { 
         username, 
         password, 
-        branchOfficeId: branchOfficeId ? Number(branchOfficeId) : undefined 
+        branchOfficeId: branchOfficeId ? Number(branchOfficeId) : undefined,
+        pointSaleId: step === 'pointSale' && pointSaleId ? Number(pointSaleId) : undefined,
       });
       
       if (step === 'login') {

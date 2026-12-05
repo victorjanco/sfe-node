@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { apiGet, apiPost, apiPut, apiDelete } from '../api/client';
 import { Contingency, Activity, SectorDocument, BranchOffice } from '../types';
+import { formatDateBO, toDateInputBO } from '../utils/format';
 
 interface ContingencyListProps {
   branches: BranchOffice[];
@@ -19,7 +20,8 @@ export function ContingencyList({ branches }: ContingencyListProps) {
 
   const [formData, setFormData] = useState({
     cafc: '',
-    amount: '',
+    quantityInit: '',
+    quantityFinish: '',
     effectiveDate: '',
     activityId: '',
     sectorDocumentId: '',
@@ -63,7 +65,8 @@ export function ContingencyList({ branches }: ContingencyListProps) {
     setEditingItem(null);
     setFormData({
       cafc: '',
-      amount: '',
+      quantityInit: '',
+      quantityFinish: '',
       effectiveDate: '',
       activityId: activities[0]?.id ? String(activities[0].id) : '',
       sectorDocumentId: sectorDocuments[0]?.id ? String(sectorDocuments[0].id) : '',
@@ -77,8 +80,9 @@ export function ContingencyList({ branches }: ContingencyListProps) {
     setEditingItem(item);
     setFormData({
       cafc: item.cafc,
-      amount: String(item.amount),
-      effectiveDate: item.effectiveDate?.split('T')[0] || '',
+      quantityInit: String(item.quantityInit),
+      quantityFinish: String(item.quantityFinish),
+      effectiveDate: toDateInputBO(item.effectiveDate),
       activityId: String(item.activityId),
       sectorDocumentId: String(item.sectorDocumentId),
       branchOfficeId: String(item.branchOfficeId),
@@ -92,7 +96,8 @@ export function ContingencyList({ branches }: ContingencyListProps) {
     try {
       const payload = {
         cafc: formData.cafc,
-        amount: Number(formData.amount),
+        quantityInit: Number(formData.quantityInit),
+        quantityFinish: Number(formData.quantityFinish),
         effectiveDate: formData.effectiveDate,
         activityId: Number(formData.activityId),
         sectorDocumentId: Number(formData.sectorDocumentId),
@@ -142,7 +147,7 @@ export function ContingencyList({ branches }: ContingencyListProps) {
                   <th>ID</th>
                   <th>Número</th>
                   <th>CAFC</th>
-                  <th>Cantidad</th>
+                  <th>Rango</th>
                   <th>Fecha Límite</th>
                   <th>Actividad</th>
                   <th>Doc. Sector</th>
@@ -157,8 +162,8 @@ export function ContingencyList({ branches }: ContingencyListProps) {
                     <td>{item.id}</td>
                     <td>{item.number}</td>
                     <td><code>{item.cafc}</code></td>
-                    <td>{item.amount}</td>
-                    <td>{item.effectiveDate?.split('T')[0]}</td>
+                    <td>{item.quantityInit} — {item.quantityFinish}</td>
+                    <td>{formatDateBO(item.effectiveDate).split(',')[0]}</td>
                     <td>{item.activity?.description ?? item.activityId}</td>
                     <td>{item.sectorDocument?.description ?? item.sectorDocumentId}</td>
                     <td>{item.branchOffice?.name ?? item.branchOfficeId}</td>
@@ -221,14 +226,18 @@ export function ContingencyList({ branches }: ContingencyListProps) {
                 </div>
                 <div className="grid grid-2">
                   <label className="field">
-                    <span>Cantidad *</span>
-                    <input type="number" className="input" value={formData.amount} onChange={e => setFormData({...formData, amount: e.target.value})} required />
+                    <span>Número inicial *</span>
+                    <input type="number" className="input" value={formData.quantityInit} onChange={e => setFormData({...formData, quantityInit: e.target.value})} required />
                   </label>
                   <label className="field">
-                    <span>Fecha Límite *</span>
-                    <input type="date" className="input" value={formData.effectiveDate} onChange={e => setFormData({...formData, effectiveDate: e.target.value})} required />
+                    <span>Número final *</span>
+                    <input type="number" className="input" value={formData.quantityFinish} onChange={e => setFormData({...formData, quantityFinish: e.target.value})} required />
                   </label>
                 </div>
+                <label className="field">
+                  <span>Fecha Límite *</span>
+                  <input type="date" className="input" value={formData.effectiveDate} onChange={e => setFormData({...formData, effectiveDate: e.target.value})} required />
+                </label>
               </div>
               <div className="modal-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancelar</button>
@@ -257,8 +266,8 @@ export function ContingencyList({ branches }: ContingencyListProps) {
                 <label className="field"><span>CAFC</span><input className="input" value={viewItem.cafc} readOnly /></label>
               </div>
               <div className="grid grid-2">
-                <label className="field"><span>Cantidad</span><input className="input" value={String(viewItem.amount)} readOnly /></label>
-                <label className="field"><span>Fecha Límite</span><input className="input" value={viewItem.effectiveDate?.split('T')[0] || ''} readOnly /></label>
+                <label className="field"><span>Rango</span><input className="input" value={`${viewItem.quantityInit} — ${viewItem.quantityFinish}`} readOnly /></label>
+                <label className="field"><span>Fecha Límite</span><input className="input" value={formatDateBO(viewItem.effectiveDate).split(',')[0]} readOnly /></label>
               </div>
             </div>
             <div className="modal-actions">

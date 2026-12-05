@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { apiGet } from '../api/client';
 import { SaleIndexResponse, SaleRow } from '../types';
 
-interface ReportListItem extends SaleRow {
+interface ReportListItem extends Omit<SaleRow, 'state'> {
   invoiceNum?: number;
   invoiceDate: string;
   customerName: string;

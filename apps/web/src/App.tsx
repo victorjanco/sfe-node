@@ -49,13 +49,19 @@ function CheckPermission({ permission, children }: { permission: string; childre
   const { user } = useAuth();
   const navigate = useNavigate();
 
+  const hasPerm = Boolean(
+    user && (
+      user.permissions.includes('system.full_access') ||
+      user.permissions.includes(permission)
+    )
+  );
+
   useEffect(() => {
-    if (user && !user.permissions.includes(permission)) {
+    if (user && !hasPerm) {
       navigate('/', { replace: true });
     }
-  }, [user, permission, navigate]);
+  }, [user, hasPerm, navigate]);
 
-  const hasPerm = user?.permissions.includes(permission);
   return hasPerm ? <>{children}</> : null;
 }
 

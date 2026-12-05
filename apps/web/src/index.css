@@ -214,6 +214,23 @@ body {
   font-size: 13px;
 }
 
+.minor-sales-box {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius);
+  background: #f8fbff;
+}
+
+.minor-sales-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
 .section-title {
   margin: 20px 0 10px;
   font-size: 13px;
@@ -463,6 +480,11 @@ body {
 .badge-danger {
   background: #fee2e2;
   color: #991b1b;
+}
+
+.badge-warning {
+  background: #fef3c7;
+  color: #92400e;
 }
 
 .badge-neutral {

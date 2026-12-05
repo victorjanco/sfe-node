@@ -20,6 +20,7 @@ import { RolesModule } from './modules/roles/roles.module';
 import { PermissionsModule } from './modules/permissions/permissions.module';
 import { FacturasModule } from './modules/facturas/facturas.module';
 import { SystemConfigModule } from './modules/system-config/system-config.module';
+import { MailModule } from './modules/mail/mail.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { CaslGuard } from './modules/authorization/casl.guard';
 
@@ -43,6 +44,7 @@ import { CaslGuard } from './modules/authorization/casl.guard';
     PermissionsModule,
     FacturasModule,
     SystemConfigModule,
+    MailModule,
   ],
   controllers: [AppController],
   providers: [

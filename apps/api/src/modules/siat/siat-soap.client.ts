@@ -84,6 +84,45 @@ export interface ParamsValidacionPaqueteFactura {
   codigoRecepcion: string;
 }
 
+export interface ParamsAnulacionFactura {
+  cuf: string;
+  codigoMotivo: number;
+  codigoDocumentoSector: number;
+  tipoFacturaDocumento: number;
+  codigoEmision: number;
+  cufd: string;
+  cuis: string;
+  codigoPuntoVenta?: number;
+  codigoSucursal?: number;
+}
+
+export interface RespuestaAnulacionFactura {
+  transaccion: boolean;
+  codigoEstado?: number;
+  codigoRecepcion?: string;
+  codigoDescripcion?: string;
+  mensajes: MensajeSiat[];
+}
+
+export interface ParamsVerificacionEstadoFactura {
+  cuf: string;
+  cufd: string;
+  cuis: string;
+  codigoDocumentoSector: number;
+  codigoEmision: number;
+  tipoFacturaDocumento: number;
+  codigoPuntoVenta?: number;
+  codigoSucursal?: number;
+}
+
+export interface RespuestaVerificacionEstadoFactura {
+  transaccion: boolean;
+  codigoEstado?: number;
+  codigoRecepcion?: string;
+  codigoDescripcion?: string;
+  mensajes: MensajeSiat[];
+}
+
 export interface RespuestaEventoSignificativo {
   transaccion: boolean;
   codigoRecepcionEventoSignificativo?: string;
@@ -862,6 +901,101 @@ export class SiatSoapClient {
     const resp = await this.invoke(
       `${cfg.baseUrl}/${servicePath}`,
       'validacionRecepcionPaqueteFactura',
+      content,
+      cfg.token,
+    );
+    const rc = (resp['RespuestaServicioFacturacion'] ?? resp) as Record<string, unknown>;
+    return {
+      transaccion: this.esTransaccion(rc['transaccion']),
+      codigoEstado: rc['codigoEstado'] != null ? Number(rc['codigoEstado']) : undefined,
+      codigoRecepcion: rc['codigoRecepcion'] != null ? String(rc['codigoRecepcion']) : undefined,
+      codigoDescripcion: rc['codigoDescripcion'] != null ? String(rc['codigoDescripcion']) : undefined,
+      mensajes: this.mensajes(rc['mensajesList']),
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Verificación del estado de una factura
+  // ---------------------------------------------------------------------------
+
+  async verificacionEstadoFactura(
+    cfg: SiatConfig,
+    params: ParamsVerificacionEstadoFactura,
+  ): Promise<RespuestaVerificacionEstadoFactura> {
+    const servicePath =
+      params.codigoDocumentoSector === 1
+        ? 'ServicioFacturacionCompraVenta'
+        : cfg.codigoModalidad === 1
+          ? 'ServicioFacturacionElectronica'
+          : 'ServicioFacturacionComputarizada';
+
+    const content =
+      `<SolicitudServicioVerificacionEstadoFactura>` +
+      `<codigoAmbiente>${cfg.codigoAmbiente}</codigoAmbiente>` +
+      `<codigoDocumentoSector>${params.codigoDocumentoSector}</codigoDocumentoSector>` +
+      `<codigoEmision>${params.codigoEmision}</codigoEmision>` +
+      `<codigoModalidad>${cfg.codigoModalidad}</codigoModalidad>` +
+      `<codigoPuntoVenta>${params.codigoPuntoVenta ?? cfg.codigoPuntoVenta}</codigoPuntoVenta>` +
+      `<codigoSistema>${escapeXml(cfg.codigoSistema)}</codigoSistema>` +
+      `<codigoSucursal>${params.codigoSucursal ?? cfg.codigoSucursal}</codigoSucursal>` +
+      `<cuf>${escapeXml(params.cuf)}</cuf>` +
+      `<cufd>${escapeXml(params.cufd)}</cufd>` +
+      `<cuis>${escapeXml(params.cuis)}</cuis>` +
+      `<nit>${cfg.nit}</nit>` +
+      `<tipoFacturaDocumento>${params.tipoFacturaDocumento}</tipoFacturaDocumento>` +
+      `</SolicitudServicioVerificacionEstadoFactura>`;
+
+    const resp = await this.invoke(
+      `${cfg.baseUrl}/${servicePath}`,
+      'verificacionEstadoFactura',
+      content,
+      cfg.token,
+    );
+    const rc = (resp['RespuestaServicioFacturacion'] ?? resp) as Record<string, unknown>;
+    return {
+      transaccion: this.esTransaccion(rc['transaccion']),
+      codigoEstado: rc['codigoEstado'] != null ? Number(rc['codigoEstado']) : undefined,
+      codigoRecepcion: rc['codigoRecepcion'] != null ? String(rc['codigoRecepcion']) : undefined,
+      codigoDescripcion: rc['codigoDescripcion'] != null ? String(rc['codigoDescripcion']) : undefined,
+      mensajes: this.mensajes(rc['mensajesList']),
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Anulación de factura
+  // ---------------------------------------------------------------------------
+
+  async anulacionFactura(
+    cfg: SiatConfig,
+    params: ParamsAnulacionFactura,
+  ): Promise<RespuestaAnulacionFactura> {
+    const servicePath =
+      params.codigoDocumentoSector === 1
+        ? 'ServicioFacturacionCompraVenta'
+        : cfg.codigoModalidad === 1
+          ? 'ServicioFacturacionElectronica'
+          : 'ServicioFacturacionComputarizada';
+
+    const content =
+      `<SolicitudServicioAnulacionFactura>` +
+      `<codigoAmbiente>${cfg.codigoAmbiente}</codigoAmbiente>` +
+      `<codigoDocumentoSector>${params.codigoDocumentoSector}</codigoDocumentoSector>` +
+      `<codigoEmision>${params.codigoEmision}</codigoEmision>` +
+      `<codigoModalidad>${cfg.codigoModalidad}</codigoModalidad>` +
+      `<codigoMotivo>${params.codigoMotivo}</codigoMotivo>` +
+      `<codigoPuntoVenta>${params.codigoPuntoVenta ?? cfg.codigoPuntoVenta}</codigoPuntoVenta>` +
+      `<codigoSistema>${escapeXml(cfg.codigoSistema)}</codigoSistema>` +
+      `<codigoSucursal>${params.codigoSucursal ?? cfg.codigoSucursal}</codigoSucursal>` +
+      `<cuf>${escapeXml(params.cuf)}</cuf>` +
+      `<cufd>${escapeXml(params.cufd)}</cufd>` +
+      `<cuis>${escapeXml(params.cuis)}</cuis>` +
+      `<nit>${cfg.nit}</nit>` +
+      `<tipoFacturaDocumento>${params.tipoFacturaDocumento}</tipoFacturaDocumento>` +
+      `</SolicitudServicioAnulacionFactura>`;
+
+    const resp = await this.invoke(
+      `${cfg.baseUrl}/${servicePath}`,
+      'anulacionFactura',
       content,
       cfg.token,
     );

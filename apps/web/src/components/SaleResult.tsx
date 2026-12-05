@@ -81,8 +81,14 @@ export function SaleResult({ result, onReset, onSuccess }: Props): JSX.Element {
             <strong className="mono">{inv.cufd}</strong>
           </div>
           <div className="receipt-row">
+            <span>Emisión</span>
+            <strong style={inv.emissionType === 2 ? { color: '#b45309' } : undefined}>
+              {inv.emissionType === 2 ? 'FUERA DE LÍNEA (evento significativo)' : 'EN LÍNEA'}
+            </strong>
+          </div>
+          <div className="receipt-row">
             <span>Código de recepción SIAT</span>
-            <strong className="mono">{inv.receptionCode}</strong>
+            <strong className="mono">{inv.receptionCode || '—'}</strong>
           </div>
           <div className="receipt-row">
             <span>XML</span>

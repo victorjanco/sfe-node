@@ -7,6 +7,8 @@ type FakeContingency = {
   number: number;
   cafc: string;
   amount: number;
+  quantityInit: number;
+  quantityFinish: number;
   effectiveDate: Date;
   state: number;
   activityId: number;
@@ -41,38 +43,45 @@ function createFakeDb(): DbState {
   };
 }
 
+function matchesWhere(item: FakeContingency, where: any = {}): boolean {
+  if (where.state !== undefined && item.state !== where.state) return false;
+  if (where.branchOfficeId !== undefined && item.branchOfficeId !== where.branchOfficeId) return false;
+  if (where.sectorDocumentId !== undefined && item.sectorDocumentId !== where.sectorDocumentId) return false;
+  if (where.effectiveDate?.gte && item.effectiveDate < where.effectiveDate.gte) return false;
+  if (where.effectiveDate?.lt && item.effectiveDate >= where.effectiveDate.lt) return false;
+  return true;
+}
+
+function withRelations(db: DbState, item: FakeContingency) {
+  return {
+    ...item,
+    activity: db.activities.find((a) => a.id === item.activityId) ?? null,
+    sectorDocument: db.sectorDocuments.find((s) => s.id === item.sectorDocumentId) ?? null,
+    branchOffice: db.branchOffices.find((b) => b.id === item.branchOfficeId) ?? null,
+  };
+}
+
 function buildPrisma(db: DbState) {
+  const findMany = async ({ where, orderBy, take, include }: any) => {
+    let items = db.contingencies.filter((c) => matchesWhere(c, where));
+    if (orderBy?.id === 'desc') items.sort((a, b) => b.id - a.id);
+    if (orderBy?.number === 'desc') items.sort((a, b) => b.number - a.number);
+    if (take) items = items.slice(0, take);
+    return include ? items.map((c) => withRelations(db, c)) : items;
+  };
+
   return {
     contingency: {
-      findMany: async ({ where, orderBy, take, include }: any) => {
-        let items = [...db.contingencies];
-        if (where?.state !== undefined) items = items.filter((c) => c.state === where.state);
-        if (where?.branchOfficeId !== undefined) items = items.filter((c) => c.branchOfficeId === where.branchOfficeId);
-        if (orderBy?.id === 'desc') items.reverse();
-        if (orderBy?.number === 'desc') items.sort((a, b) => b.number - a.number);
-        if (take) items = items.slice(0, take);
-        if (include) {
-          return items.map((c) => ({
-            ...c,
-            activity: db.activities.find((a) => a.id === c.activityId) ?? null,
-            sectorDocument: db.sectorDocuments.find((s) => s.id === c.sectorDocumentId) ?? null,
-            branchOffice: db.branchOffices.find((b) => b.id === c.branchOfficeId) ?? null,
-          }));
-        }
-        return items;
+      findMany,
+      findFirst: async ({ where, include }: any) => {
+        const item = db.contingencies.find((c) => matchesWhere(c, where));
+        if (!item) return null;
+        return include ? withRelations(db, item) : item;
       },
       findUnique: async ({ where, include }: any) => {
         const item = db.contingencies.find((c) => c.id === where.id);
         if (!item) return null;
-        if (include) {
-          return {
-            ...item,
-            activity: db.activities.find((a) => a.id === item.activityId) ?? null,
-            sectorDocument: db.sectorDocuments.find((s) => s.id === item.sectorDocumentId) ?? null,
-            branchOffice: db.branchOffices.find((b) => b.id === item.branchOfficeId) ?? null,
-          };
-        }
-        return item;
+        return include ? withRelations(db, item) : item;
       },
       create: async ({ data }: any) => {
         const item: FakeContingency = { id: db.nextId++, ...data, state: 1 };
@@ -103,12 +112,22 @@ function makeService(db: DbState): ContingencyService {
   return new ContingencyService(prisma);
 }
 
+const baseCreate = {
+  cafc: '10144DB5E5C1E',
+  quantityInit: 2001,
+  quantityFinish: 3000,
+  effectiveDate: '2026-12-15',
+  activityId: 1,
+  sectorDocumentId: 1,
+  branchOfficeId: 1,
+};
+
 describe('ContingencyService', () => {
   describe('findAll', () => {
     it('retorna todas las contingencias con relaciones', async () => {
       const db = createFakeDb();
       db.contingencies = [
-        { id: 1, number: 1, cafc: 'ABC-123', amount: 500, effectiveDate: new Date('2025-12-31'), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
+        { id: 1, number: 1, cafc: 'ABC-123', amount: 500, quantityInit: 1, quantityFinish: 500, effectiveDate: new Date('2025-12-31'), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
       ];
       const service = makeService(db);
       const result = await service.findAll();
@@ -122,7 +141,7 @@ describe('ContingencyService', () => {
     it('retorna contingencia por id', async () => {
       const db = createFakeDb();
       db.contingencies = [
-        { id: 5, number: 1, cafc: 'XYZ-789', amount: 1000, effectiveDate: new Date('2025-12-31'), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
+        { id: 5, number: 1, cafc: 'XYZ-789', amount: 1000, quantityInit: 2001, quantityFinish: 3000, effectiveDate: new Date('2025-12-31'), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
       ];
       const service = makeService(db);
       const result = await service.findById(5);
@@ -141,8 +160,8 @@ describe('ContingencyService', () => {
     it('solo retorna contingencias con state=1', async () => {
       const db = createFakeDb();
       db.contingencies = [
-        { id: 1, number: 1, cafc: 'A', amount: 100, effectiveDate: new Date(), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
-        { id: 2, number: 2, cafc: 'B', amount: 200, effectiveDate: new Date(), state: 0, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
+        { id: 1, number: 1, cafc: 'A', amount: 100, quantityInit: 1, quantityFinish: 100, effectiveDate: new Date(), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
+        { id: 2, number: 2, cafc: 'B', amount: 200, quantityInit: 101, quantityFinish: 300, effectiveDate: new Date(), state: 0, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
       ];
       const service = makeService(db);
       const result = await service.findEnabled();
@@ -152,124 +171,110 @@ describe('ContingencyService', () => {
   });
 
   describe('create', () => {
-    it('crea contingencia con datos válidos', async () => {
+    it('crea la contingencia y deriva amount del rango', async () => {
       const db = createFakeDb();
       const service = makeService(db);
-      const result = await service.create({
-        cafc: 'CAFC-001',
-        amount: 500,
-        effectiveDate: '2025-12-31',
-        activityId: 1,
-        sectorDocumentId: 1,
-        branchOfficeId: 1,
-      });
+      const result = await service.create({ ...baseCreate });
       expect(result.id).toBeDefined();
       expect(result.number).toBe(1);
-      expect(result.cafc).toBe('CAFC-001');
-      expect(result.amount).toBe(500);
+      expect(result.cafc).toBe('10144DB5E5C1E');
+      expect(result.quantityInit).toBe(2001);
+      expect(result.quantityFinish).toBe(3000);
+      expect(result.amount).toBe(1000);
       expect(result.state).toBe(1);
     });
 
     it('incrementa el número por sucursal', async () => {
       const db = createFakeDb();
       db.contingencies = [
-        { id: 1, number: 5, cafc: 'A', amount: 100, effectiveDate: new Date(), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
+        { id: 1, number: 5, cafc: 'A', amount: 100, quantityInit: 1, quantityFinish: 100, effectiveDate: new Date(), state: 1, activityId: 1, sectorDocumentId: 2, branchOfficeId: 1 },
       ];
       const service = makeService(db);
-      const result = await service.create({
-        cafc: 'CAFC-002',
-        amount: 200,
-        effectiveDate: '2025-12-31',
-        activityId: 1,
-        sectorDocumentId: 1,
-        branchOfficeId: 1,
-      });
+      const result = await service.create({ ...baseCreate, cafc: 'CAFC-002', quantityInit: 3001, quantityFinish: 3100 });
       expect(result.number).toBe(6);
     });
 
-    it('lanza error si cafc falta', async () => {
+    it('rechaza cafc vacío', async () => {
       const db = createFakeDb();
       const service = makeService(db);
-      await expect(
-        service.create({ cafc: '', amount: 100, effectiveDate: '2025-12-31', activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.create({ ...baseCreate, cafc: '' })).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it('lanza error si amount falta', async () => {
+    it('rechaza effectiveDate vacío', async () => {
       const db = createFakeDb();
       const service = makeService(db);
-      await expect(
-        service.create({ cafc: 'X', amount: 0, effectiveDate: '2025-12-31', activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.create({ ...baseCreate, effectiveDate: '' })).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it('lanza error si effectiveDate falta', async () => {
+    it('rechaza un rango invertido', async () => {
       const db = createFakeDb();
       const service = makeService(db);
       await expect(
-        service.create({ cafc: 'X', amount: 100, effectiveDate: '', activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+        service.create({ ...baseCreate, quantityInit: 3000, quantityFinish: 2001 }),
+      ).rejects.toThrow('quantityFinish no puede ser menor que quantityInit');
     });
 
-    it('lanza error si activityId falta', async () => {
+    it('rechaza amount que no coincide con el rango', async () => {
       const db = createFakeDb();
       const service = makeService(db);
-      await expect(
-        service.create({ cafc: 'X', amount: 100, effectiveDate: '2025-12-31', activityId: 0, sectorDocumentId: 1, branchOfficeId: 1 }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.create({ ...baseCreate, amount: 500 })).rejects.toThrow(
+        'amount (500) debe coincidir con el rango autorizado (1000)',
+      );
     });
 
-    it('lanza error si sectorDocumentId falta', async () => {
+    it('rechaza un segundo CAFC vigente para el mismo documento sector', async () => {
       const db = createFakeDb();
+      db.contingencies = [
+        { id: 1, number: 1, cafc: 'VIGENTE', amount: 100, quantityInit: 1, quantityFinish: 100, effectiveDate: new Date('2099-01-01'), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
+      ];
       const service = makeService(db);
-      await expect(
-        service.create({ cafc: 'X', amount: 100, effectiveDate: '2025-12-31', activityId: 1, sectorDocumentId: 0, branchOfficeId: 1 }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
-    it('lanza error si branchOfficeId falta', async () => {
-      const db = createFakeDb();
-      const service = makeService(db);
-      await expect(
-        service.create({ cafc: 'X', amount: 100, effectiveDate: '2025-12-31', activityId: 1, sectorDocumentId: 1, branchOfficeId: 0 }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.create({ ...baseCreate })).rejects.toThrow(
+        'Existe un CAFC vigente para este Documento Sector',
+      );
     });
 
     it('lanza error si activity no existe', async () => {
       const db = createFakeDb();
       const service = makeService(db);
-      await expect(
-        service.create({ cafc: 'X', amount: 100, effectiveDate: '2025-12-31', activityId: 999, sectorDocumentId: 1, branchOfficeId: 1 }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.create({ ...baseCreate, activityId: 999 })).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('lanza error si sectorDocument no existe', async () => {
       const db = createFakeDb();
       const service = makeService(db);
-      await expect(
-        service.create({ cafc: 'X', amount: 100, effectiveDate: '2025-12-31', activityId: 1, sectorDocumentId: 999, branchOfficeId: 1 }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.create({ ...baseCreate, sectorDocumentId: 999 })).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('lanza error si branchOffice no existe', async () => {
       const db = createFakeDb();
       const service = makeService(db);
-      await expect(
-        service.create({ cafc: 'X', amount: 100, effectiveDate: '2025-12-31', activityId: 1, sectorDocumentId: 1, branchOfficeId: 999 }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.create({ ...baseCreate, branchOfficeId: 999 })).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 
   describe('update', () => {
-    it('actualiza cafc y amount', async () => {
+    it('actualiza cafc, amount y rango', async () => {
       const db = createFakeDb();
       db.contingencies = [
-        { id: 1, number: 1, cafc: 'OLD', amount: 100, effectiveDate: new Date('2025-01-01'), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
+        { id: 1, number: 1, cafc: 'OLD', amount: 100, quantityInit: 1, quantityFinish: 100, effectiveDate: new Date('2025-01-01'), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
       ];
       const service = makeService(db);
-      const result = await service.update(1, { cafc: 'NEW', amount: 999 });
+      const result = await service.update(1, { cafc: 'NEW', amount: 999, quantityInit: 2001, quantityFinish: 3000 });
       expect(result.cafc).toBe('NEW');
       expect(result.amount).toBe(999);
+      expect(result.quantityInit).toBe(2001);
+      expect(result.quantityFinish).toBe(3000);
+    });
+
+    it('rechaza un rango inválido', async () => {
+      const db = createFakeDb();
+      db.contingencies = [
+        { id: 1, number: 1, cafc: 'A', amount: 100, quantityInit: 1, quantityFinish: 100, effectiveDate: new Date('2025-01-01'), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
+      ];
+      const service = makeService(db);
+      await expect(service.update(1, { quantityInit: 50, quantityFinish: 10 })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
     });
 
     it('lanza NotFoundException si no existe', async () => {
@@ -283,7 +288,7 @@ describe('ContingencyService', () => {
     it('marca contingencia como inactiva (soft delete)', async () => {
       const db = createFakeDb();
       db.contingencies = [
-        { id: 1, number: 1, cafc: 'A', amount: 100, effectiveDate: new Date(), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
+        { id: 1, number: 1, cafc: 'A', amount: 100, quantityInit: 1, quantityFinish: 100, effectiveDate: new Date(), state: 1, activityId: 1, sectorDocumentId: 1, branchOfficeId: 1 },
       ];
       const service = makeService(db);
       const result = await service.remove(1);

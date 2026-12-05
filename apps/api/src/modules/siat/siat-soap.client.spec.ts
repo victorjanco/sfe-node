@@ -148,6 +148,39 @@ describe('SiatSoapClient', () => {
     expect(vi.mocked(fetch).mock.calls[0][1].body).toContain('<ser:recepcionFactura>');
   });
 
+  it('anulacionFactura construye el SOAP hacia ServicioFacturacionCompraVenta y parsea la respuesta', async () => {
+    mockFetch(
+      '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body>' +
+        '<ns2:anulacionFacturaResponse xmlns:ns2="https://siat.impuestos.gob.bo/ServicioFacturacionCompraVenta">' +
+        '<ns2:RespuestaServicioFacturacion>' +
+        '<ns2:codigoDescripcion>ANULADA</ns2:codigoDescripcion>' +
+        '<ns2:codigoEstado>905</ns2:codigoEstado>' +
+        '<ns2:transaccion>true</ns2:transaccion>' +
+        '</ns2:RespuestaServicioFacturacion>' +
+        '</ns2:anulacionFacturaResponse>' +
+        '</soapenv:Body></soapenv:Envelope>',
+    );
+    const client = new SiatSoapClient();
+    const r = await client.anulacionFactura(cfg, {
+      cuf: 'CUF123456789',
+      codigoMotivo: 1,
+      codigoDocumentoSector: 1,
+      tipoFacturaDocumento: 1,
+      codigoEmision: 1,
+      cufd: 'CUFD-TEST',
+      cuis: 'CUIS-TEST',
+    });
+    expect(r.transaccion).toBe(true);
+    expect(r.codigoEstado).toBe(905);
+    expect(r.codigoDescripcion).toBe('ANULADA');
+    const url = vi.mocked(fetch).mock.calls[0][0];
+    expect(url).toContain('ServicioFacturacionCompraVenta');
+    const body = vi.mocked(fetch).mock.calls[0][1].body as string;
+    expect(body).toContain('<ser:anulacionFactura>');
+    expect(body).toContain('<cuf>CUF123456789</cuf>');
+    expect(body).toContain('<codigoMotivo>1</codigoMotivo>');
+  });
+
   it('lanza un error descriptivo ante un Fault SOAP', async () => {
     mockFetch(
       '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body>' +
