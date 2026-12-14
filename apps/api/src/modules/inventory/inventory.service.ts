@@ -26,6 +26,18 @@ export class InventoryService {
     return tx ?? this.prisma;
   }
 
+  /** Normaliza `page`/`pageSize` y tolera valores inválidos. */
+  private paging(page?: number, pageSize?: number, defaultSize = 50) {
+    const rawSize = Number(pageSize);
+    const size =
+      Number.isFinite(rawSize) && rawSize > 0
+        ? Math.min(Math.floor(rawSize), 500)
+        : defaultSize;
+    const rawPage = Number(page);
+    const current = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+    return { page: current, pageSize: size, skip: (current - 1) * size, take: size };
+  }
+
   // -------------------------------------------------------------------------
   // Almacenes
   // -------------------------------------------------------------------------
@@ -62,26 +74,48 @@ export class InventoryService {
   // Stock y kardex
   // -------------------------------------------------------------------------
 
-  async stock(warehouseId?: number, search?: string) {
-    return this.prisma.inventory.findMany({
-      where: {
-        state: 1,
-        ...(warehouseId ? { warehouseId } : {}),
-        ...(search
-          ? {
-              product: {
-                OR: [
-                  { code: { contains: search } },
-                  { tradename: { contains: search } },
-                  { genericName: { contains: search } },
-                ],
-              },
-            }
-          : {}),
-      },
-      include: { product: { include: { unitMeasure: true } }, warehouse: true },
-      orderBy: [{ productId: 'asc' }, { warehouseId: 'asc' }],
-    });
+  async stock(
+    warehouseId?: number,
+    search?: string,
+    paging?: { page?: number; pageSize?: number },
+  ) {
+    const { page, pageSize, skip, take } = this.paging(paging?.page, paging?.pageSize, 20);
+    const where = {
+      state: 1,
+      ...(warehouseId ? { warehouseId } : {}),
+      ...(search
+        ? {
+            product: {
+              OR: [
+                { code: { contains: search } },
+                { tradename: { contains: search } },
+                { genericName: { contains: search } },
+              ],
+            },
+          }
+        : {}),
+    };
+
+    const [items, total, valueRows] = await Promise.all([
+      this.prisma.inventory.findMany({
+        where,
+        include: { product: { include: { unitMeasure: true } }, warehouse: true },
+        orderBy: [{ productId: 'asc' }, { warehouseId: 'asc' }],
+        skip,
+        take,
+      }),
+      this.prisma.inventory.count({ where }),
+      this.prisma.inventory.findMany({
+        where,
+        select: { quantity: true, unitCost: true },
+      }),
+    ]);
+
+    const totalValue = round2(
+      valueRows.reduce((acc, r) => acc + toNum(r.quantity) * toNum(r.unitCost), 0),
+    );
+
+    return { items, total, page, pageSize, summary: { totalValue } };
   }
 
   async balance(opts: {
@@ -89,7 +123,10 @@ export class InventoryService {
     to?: Date;
     warehouseId?: number;
     productId?: number;
+    page?: number;
+    pageSize?: number;
   }) {
+    const { page, pageSize, skip, take } = this.paging(opts.page, opts.pageSize, 20);
     const { from, to, warehouseId, productId } = opts;
 
     const baseWhere: Record<string, unknown> = { state: 1 };
@@ -174,7 +211,7 @@ export class InventoryService {
     const productMap = new Map(products.map((p) => [p.id, p]));
     const warehouseMap = new Map(warehouses.map((w) => [w.id, w]));
 
-    return [...groups.entries()]
+    const allRows = [...groups.entries()]
       .map(([k, g]) => {
         const [pid, wid] = k.split(':').map(Number);
         const product = productMap.get(pid);
@@ -200,6 +237,37 @@ export class InventoryService {
         const code = a.product.code.localeCompare(b.product.code);
         return code !== 0 ? code : a.warehouse.id - b.warehouse.id;
       });
+
+    const summary = allRows.reduce(
+      (acc, r) => ({
+        initialQty: round2(acc.initialQty + r.initialQty),
+        initialValue: round2(acc.initialValue + r.initialValue),
+        entriesQty: round2(acc.entriesQty + r.entriesQty),
+        entriesValue: round2(acc.entriesValue + r.entriesValue),
+        exitsQty: round2(acc.exitsQty + r.exitsQty),
+        exitsValue: round2(acc.exitsValue + r.exitsValue),
+        finalQty: round2(acc.finalQty + r.finalQty),
+        finalValue: round2(acc.finalValue + r.finalValue),
+      }),
+      {
+        initialQty: 0,
+        initialValue: 0,
+        entriesQty: 0,
+        entriesValue: 0,
+        exitsQty: 0,
+        exitsValue: 0,
+        finalQty: 0,
+        finalValue: 0,
+      },
+    );
+
+    return {
+      items: allRows.slice(skip, skip + take),
+      total: allRows.length,
+      page,
+      pageSize,
+      summary,
+    };
   }
 
   async stockMinimo() {
@@ -211,21 +279,34 @@ export class InventoryService {
     return rows.filter((r) => toNum(r.quantity) <= toNum(r.product.minimumStock));
   }
 
-  async kardex(productId?: number, warehouseId?: number) {
-    return this.prisma.inventoryMovement.findMany({
-      where: {
-        state: 1,
-        ...(productId ? { productId } : {}),
-        ...(warehouseId ? { warehouseId } : {}),
-      },
-      include: {
-        product: true,
-        warehouse: true,
-        user: { select: { username: true } },
-      },
-      orderBy: { id: 'desc' },
-      take: 500,
-    });
+  async kardex(
+    productId?: number,
+    warehouseId?: number,
+    paging?: { page?: number; pageSize?: number },
+  ) {
+    const { page, pageSize, skip, take } = this.paging(paging?.page, paging?.pageSize, 50);
+    const where = {
+      state: 1,
+      ...(productId ? { productId } : {}),
+      ...(warehouseId ? { warehouseId } : {}),
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.inventoryMovement.findMany({
+        where,
+        include: {
+          product: true,
+          warehouse: true,
+          user: { select: { username: true } },
+        },
+        orderBy: { id: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.inventoryMovement.count({ where }),
+    ]);
+
+    return { items, total, page, pageSize };
   }
 
   // -------------------------------------------------------------------------
@@ -308,24 +389,39 @@ export class InventoryService {
     });
   }
 
-  async listEntries(opts: { warehouseId?: number; from?: Date; to?: Date }) {
+  async listEntries(opts: {
+    warehouseId?: number;
+    from?: Date;
+    to?: Date;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const { page, pageSize, skip, take } = this.paging(opts.page, opts.pageSize, 20);
     const dateFilter: Record<string, Date> = {};
     if (opts.from) dateFilter.gte = opts.from;
     if (opts.to) dateFilter.lte = opts.to;
 
-    return this.prisma.inventoryEntry.findMany({
-      where: {
-        ...(opts.warehouseId ? { warehouseId: opts.warehouseId } : {}),
-        ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
-      },
-      include: {
-        warehouse: true,
-        user: { select: { username: true } },
-        _count: { select: { details: true } },
-      },
-      orderBy: { id: 'desc' },
-      take: 200,
-    });
+    const where = {
+      ...(opts.warehouseId ? { warehouseId: opts.warehouseId } : {}),
+      ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.inventoryEntry.findMany({
+        where,
+        include: {
+          warehouse: true,
+          user: { select: { username: true } },
+          _count: { select: { details: true } },
+        },
+        orderBy: { id: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.inventoryEntry.count({ where }),
+    ]);
+
+    return { items, total, page, pageSize };
   }
 
   async getEntry(id: number) {
@@ -512,24 +608,39 @@ export class InventoryService {
     });
   }
 
-  async listExits(opts: { warehouseId?: number; from?: Date; to?: Date }) {
+  async listExits(opts: {
+    warehouseId?: number;
+    from?: Date;
+    to?: Date;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const { page, pageSize, skip, take } = this.paging(opts.page, opts.pageSize, 20);
     const dateFilter: Record<string, Date> = {};
     if (opts.from) dateFilter.gte = opts.from;
     if (opts.to) dateFilter.lte = opts.to;
 
-    return this.prisma.inventoryExit.findMany({
-      where: {
-        ...(opts.warehouseId ? { warehouseId: opts.warehouseId } : {}),
-        ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
-      },
-      include: {
-        warehouse: true,
-        user: { select: { username: true } },
-        _count: { select: { details: true } },
-      },
-      orderBy: { id: 'desc' },
-      take: 200,
-    });
+    const where = {
+      ...(opts.warehouseId ? { warehouseId: opts.warehouseId } : {}),
+      ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.inventoryExit.findMany({
+        where,
+        include: {
+          warehouse: true,
+          user: { select: { username: true } },
+          _count: { select: { details: true } },
+        },
+        orderBy: { id: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.inventoryExit.count({ where }),
+    ]);
+
+    return { items, total, page, pageSize };
   }
 
   async getExit(id: number) {

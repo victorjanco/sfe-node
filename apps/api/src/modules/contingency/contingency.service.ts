@@ -30,6 +30,29 @@ export class ContingencyService {
     });
   }
 
+  /** Versión paginada de `findEnabled`; `get_list_enabled` sigue devolviendo un array. */
+  async findEnabledPaginated(opts: { page?: number; pageSize?: number } = {}) {
+    const rawSize = Number(opts.pageSize);
+    const pageSize =
+      Number.isFinite(rawSize) && rawSize > 0 ? Math.min(Math.floor(rawSize), 500) : 20;
+    const rawPage = Number(opts.page);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+    const where = { state: 1 };
+
+    const [items, total] = await Promise.all([
+      this.prisma.contingency.findMany({
+        where,
+        include: { activity: true, sectorDocument: true, branchOffice: true },
+        orderBy: { id: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.contingency.count({ where }),
+    ]);
+
+    return { items, total, page, pageSize };
+  }
+
   async create(dto: CreateContingencyDto) {
     const {
       cafc,

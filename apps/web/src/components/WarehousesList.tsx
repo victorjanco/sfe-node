@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Ban, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { apiGet, apiPost, apiPut } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Warehouse } from '../types';
+import { Alert, Badge, Button, ComponentCard } from './ui';
 
 interface NewWarehouse {
   name: string;
@@ -19,11 +21,19 @@ const emptyNew: NewWarehouse = {
   branchOfficeId: 1,
 };
 
+const inputClass =
+  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
+
+const labelClass =
+  'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400';
+
 export function WarehousesList(): JSX.Element {
   const { user } = useAuth();
-  const canCreate = user?.permissions.includes('warehouse.create') ?? false;
-  const canUpdate = user?.permissions.includes('warehouse.update') ?? false;
-  const canDelete = user?.permissions.includes('warehouse.delete') ?? false;
+  const isFullAccess = user?.permissions.includes('system.full_access') ?? false;
+  const canCreate = isFullAccess || (user?.permissions.includes('warehouse.create') ?? false);
+  const canUpdate = isFullAccess || (user?.permissions.includes('warehouse.update') ?? false);
+  const canDelete = isFullAccess || (user?.permissions.includes('warehouse.delete') ?? false);
+
   const [rows, setRows] = useState<Warehouse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +41,7 @@ export function WarehousesList(): JSX.Element {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<NewWarehouse>(emptyNew);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
   async function load(): Promise<void> {
     setLoading(true);
@@ -64,14 +74,17 @@ export function WarehousesList(): JSX.Element {
           ...form,
           branchOfficeId: Number(form.branchOfficeId),
         });
-        setSaved(true);
+        setSavedMessage('Almacén actualizado correctamente.');
         setShowForm(false);
         setEditingId(null);
         setForm(emptyNew);
         await load();
       } else {
-        await apiPost('/inventory/warehouses', { ...form, branchOfficeId: Number(form.branchOfficeId) });
-        setSaved(true);
+        await apiPost('/inventory/warehouses', {
+          ...form,
+          branchOfficeId: Number(form.branchOfficeId),
+        });
+        setSavedMessage('Almacén creado correctamente.');
         setShowForm(false);
         setForm(emptyNew);
         await load();
@@ -93,7 +106,7 @@ export function WarehousesList(): JSX.Element {
       branchOfficeId: w.branchOfficeId ?? 1,
     });
     setShowForm(true);
-    setSaved(false);
+    setSavedMessage(null);
     setError(null);
   }
 
@@ -113,134 +126,203 @@ export function WarehousesList(): JSX.Element {
     }
   }
 
-  if (loading) return <div className="card p-4 text-center">Cargando almacenes…</div>;
+  if (loading) {
+    return (
+      <ComponentCard title="Almacenes">
+        <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+          Cargando almacenes…
+        </div>
+      </ComponentCard>
+    );
+  }
+
   if (error && !rows.length) {
     return (
-      <div className="card p-4">
-        <p className="error-text">{error}</p>
-        <button className="btn" onClick={() => void load()}>
-          Reintentar
-        </button>
-      </div>
+      <ComponentCard title="Almacenes">
+        <div className="space-y-4">
+          <Alert variant="error" message={error} />
+          <Button
+            variant="outline"
+            size="sm"
+            startIcon={<RefreshCw className="h-4 w-4" />}
+            onClick={() => void load()}
+          >
+            Reintentar
+          </Button>
+        </div>
+      </ComponentCard>
     );
   }
 
   return (
-    <div className="card">
-      <div className="card-header">
-        <h3>Almacenes</h3>
-        <div>
-          <button className="btn btn-sm" onClick={() => void load()}>
+    <ComponentCard
+      title="Almacenes"
+      description={`${rows.length} almacén${rows.length === 1 ? '' : 'es'}`}
+      headerRight={
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            startIcon={<RefreshCw className="h-3.5 w-3.5" />}
+            onClick={() => void load()}
+          >
             Actualizar
-          </button>
+          </Button>
           {canCreate && (
-            <button className="btn btn-sm btn-primary ml-1" onClick={() => { setEditingId(null); setForm(emptyNew); setShowForm((v) => !v); }}>
+            <Button
+              variant={showForm && editingId === null ? 'outline' : 'primary'}
+              size="sm"
+              startIcon={showForm && editingId === null ? undefined : <Plus className="h-4 w-4" />}
+              onClick={() => {
+                setEditingId(null);
+                setForm(emptyNew);
+                setSavedMessage(null);
+                setShowForm((v) => !v);
+              }}
+            >
               {showForm && editingId === null ? 'Cancelar' : 'Nuevo Almacén'}
-            </button>
+            </Button>
           )}
         </div>
-      </div>
-      <div className="card-body">
-        {saved && <p className="notice">{editingId !== null ? 'Almacén actualizado correctamente.' : 'Almacén creado correctamente.'}</p>}
+      }
+      bodyClassName="p-0"
+    >
+      <div className="space-y-4 p-6 pb-0 empty:hidden">
+        {savedMessage && (
+          <Alert
+            variant="success"
+            message={savedMessage}
+            onClose={() => setSavedMessage(null)}
+          />
+        )}
 
         {showForm && (
-          <div className="grid grid-3 form-box">
-            <h4 className="section-title" style={{ gridColumn: '1 / -1' }}>
-              {editingId !== null ? `EDITAR ALMACÉN #${editingId}` : 'NUEVO ALMACÉN'}
+          <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-white/[0.02]">
+            <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-300">
+              {editingId !== null ? `Editar Almacén #${editingId}` : 'Nuevo Almacén'}
             </h4>
-            <label className="field">
-              <span>Nombre</span>
-              <input
-                className="input"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="ALMACÉN SECUNDARIO"
-              />
-            </label>
-            <label className="field">
-              <span>Código</span>
-              <input
-                className="input"
-                value={form.code}
-                onChange={(e) => setForm({ ...form, code: e.target.value })}
-                placeholder="ALM-002"
-              />
-            </label>
-            <label className="field">
-              <span>Dirección</span>
-              <input
-                className="input"
-                value={form.address}
-                onChange={(e) => setForm({ ...form, address: e.target.value })}
-              />
-            </label>
-            <label className="field">
-              <span>Descripción</span>
-              <input
-                className="input"
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-              />
-            </label>
-            <div className="field" style={{ alignSelf: 'end' }}>
-              <button className="btn btn-primary" onClick={() => void save()} disabled={saving}>
-                {saving ? 'Guardando…' : editingId !== null ? 'Guardar cambios' : 'Guardar'}
-              </button>
-              <button className="btn btn-secondary ml-1" onClick={cancelForm}>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className={labelClass}>Nombre</label>
+                <input
+                  className={inputClass}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="ALMACÉN SECUNDARIO"
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Código</label>
+                <input
+                  className={inputClass}
+                  value={form.code}
+                  onChange={(e) => setForm({ ...form, code: e.target.value })}
+                  placeholder="ALM-002"
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Dirección</label>
+                <input
+                  className={inputClass}
+                  value={form.address}
+                  onChange={(e) => setForm({ ...form, address: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Descripción</label>
+                <input
+                  className={inputClass}
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={cancelForm}>
                 Cancelar
-              </button>
+              </Button>
+              <Button size="sm" onClick={() => void save()} disabled={saving}>
+                {saving ? 'Guardando…' : editingId !== null ? 'Guardar cambios' : 'Guardar'}
+              </Button>
             </div>
           </div>
         )}
-        {error && <p className="error-text">{error}</p>}
 
-        {rows.length === 0 && <p className="notice">No hay almacenes registrados.</p>}
-        {rows.length > 0 && (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Nombre</th>
-                  <th>Dirección</th>
-                  <th>Sucursal</th>
-                  <th>Estado</th>
-                  <th>Opción</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((w) => (
-                  <tr key={w.id}>
-                    <td>
-                      <span className="code">{w.code}</span>
-                    </td>
-                    <td>{w.name}</td>
-                    <td>{w.address ?? '—'}</td>
-                    <td>{w.branchOffice?.name ?? '—'}</td>
-                    <td>
-                      <span className={`badge ${w.state === 1 ? 'badge-success' : 'badge-neutral'}`}>
-                        {w.state === 1 ? 'Activo' : 'Deshabilitado'}
-                      </span>
-                    </td>
-                    <td>
-                      {canUpdate && (
-                        <button className="btn btn-sm" onClick={() => startEdit(w)}>
-                          Editar
-                        </button>
-                      )}{' '}
-                      {w.state === 1 && canDelete && (
-                        <button className="btn btn-danger btn-sm" onClick={() => void disable(w.id)}>
-                          Deshabilitar
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {error && <Alert variant="error" message={error} onClose={() => setError(null)} />}
       </div>
-    </div>
+
+      {rows.length === 0 ? (
+        <div className="p-6">
+          <Alert variant="info" message="No hay almacenes registrados." />
+        </div>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+            <thead className="bg-gray-50 dark:bg-white/[0.03]">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Código</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Nombre</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Dirección</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Sucursal</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Estado</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Opción</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
+              {rows.map((w) => (
+                <tr
+                  key={w.id}
+                  className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]"
+                >
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-700 dark:bg-white/10 dark:text-gray-300">
+                      {w.code}
+                    </code>
+                  </td>
+                  <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">
+                    {w.name}
+                  </td>
+                  <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
+                    {w.address ?? '—'}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-gray-600 dark:text-gray-300">
+                    {w.branchOffice?.name ?? '—'}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <Badge color={w.state === 1 ? 'success' : 'neutral'} size="sm">
+                      {w.state === 1 ? 'Activo' : 'Deshabilitado'}
+                    </Badge>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      {canUpdate && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          startIcon={<Pencil className="h-3.5 w-3.5" />}
+                          onClick={() => startEdit(w)}
+                        >
+                          Editar
+                        </Button>
+                      )}
+                      {w.state === 1 && canDelete && (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          startIcon={<Ban className="h-3.5 w-3.5" />}
+                          onClick={() => void disable(w.id)}
+                        >
+                          Deshabilitar
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </ComponentCard>
   );
 }

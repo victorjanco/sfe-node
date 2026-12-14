@@ -1,10 +1,46 @@
 import { useState, useEffect } from 'react';
+import { Link2, Pencil, Plus, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { apiGet, apiPost, apiPut, apiDelete } from '../api/client';
-import { SignificantEvent, ReasonEvent, Contingency, Invoice, Cufd, SectorDocument } from '../types';
+import { useServerTable } from '../hooks/useServerTable';
+import {
+  BranchOffice,
+  PointSale,
+  SignificantEvent,
+  ReasonEvent,
+  Contingency,
+  Invoice,
+  Cufd,
+  SectorDocument,
+} from '../types';
+import { Alert, Badge, Button, ComponentCard, Modal, Pagination } from './ui';
 
 interface SignificantEventListProps {
-  branches: { id: number; name: string; code: number }[];
-  pointsSale: { id: number; pointSaleCode: number; pointSaleName: string; branchOfficeId: number }[];
+  branches: BranchOffice[];
+  pointsSale: PointSale[];
+}
+
+interface EventPage {
+  items: SignificantEvent[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+type EventFilters = { search?: string };
+
+const inputClass =
+  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 shadow-theme-xs transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:disabled:bg-gray-800';
+
+const labelClass =
+  'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400';
+
+function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className={labelClass}>{label}</span>
+      {children}
+    </label>
+  );
 }
 
 function toDatetimeLocal(dateInput?: string | Date | null): string {
@@ -29,20 +65,34 @@ function formatDateTimeDisplay(dateInput?: string | Date | null): string {
 }
 
 export function SignificantEventList({ branches, pointsSale }: SignificantEventListProps) {
-  const [events, setEvents] = useState<SignificantEvent[]>([]);
   const [reasonEvents, setReasonEvents] = useState<ReasonEvent[]>([]);
   const [contingencies, setContingencies] = useState<Contingency[]>([]);
   const [sectorDocuments, setSectorDocuments] = useState<SectorDocument[]>([]);
   const [cufds, setCufds] = useState<Cufd[]>([]);
   const [loadingCufds, setLoadingCufds] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [cufdError, setCufdError] = useState<string | null>(null);
+
+  const {
+    rows: events,
+    total,
+    page,
+    pageSize,
+    loading,
+    error,
+    setPage,
+    setPageSize,
+    reload,
+    setError,
+  } = useServerTable<SignificantEvent, EventFilters>({
+    initialPageSize: 20,
+    initialFilters: {},
+    fetcher: (params) =>
+      apiGet<EventPage>('/significant-event/get_list_enabled_paginated', params),
+  });
 
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
   const [editingItem, setEditingItem] = useState<SignificantEvent | null>(null);
-  const [sendModalId, setSendModalId] = useState<number | null>(null);
   const [linkModalId, setLinkModalId] = useState<number | null>(null);
   const [availableInvoices, setAvailableInvoices] = useState<Invoice[]>([]);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<number[]>([]);
@@ -60,23 +110,10 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
   });
 
   useEffect(() => {
-    loadEvents();
-    loadReasonEvents();
-    loadContingencies();
-    loadSectorDocuments();
+    void loadReasonEvents();
+    void loadContingencies();
+    void loadSectorDocuments();
   }, []);
-
-  const loadEvents = async () => {
-    setLoading(true);
-    try {
-      const data = await apiGet<SignificantEvent[]>('/significant-event/get_list_enabled');
-      setEvents(data);
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar eventos significativos');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const loadReasonEvents = async () => {
     try {
@@ -134,8 +171,8 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
       } else {
         setCufdError('No se encontró ningún CUFD vigente para la fecha y punto de venta seleccionados.');
       }
-    } catch (err: any) {
-      setCufdError(err.message || 'Error al consultar CUFDs');
+    } catch (err: unknown) {
+      setCufdError(err instanceof Error ? err.message : 'Error al consultar CUFDs');
     } finally {
       setLoadingCufds(false);
     }
@@ -168,7 +205,7 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
     });
 
     if (defaultStart) {
-      loadCufds(defaultStart, defaultPointSaleId, defaultBranchId);
+      void loadCufds(defaultStart, defaultPointSaleId, defaultBranchId);
     }
 
     setShowModal(true);
@@ -199,7 +236,7 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
     });
 
     if (startFormatted) {
-      loadCufds(startFormatted, pointSaleIdStr, branchIdStr);
+      void loadCufds(startFormatted, pointSaleIdStr, branchIdStr);
     }
 
     setShowModal(true);
@@ -219,7 +256,7 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
       startDate: val,
       endDate: nextEnd,
     }));
-    loadCufds(val, formData.pointSaleId, formData.branchOfficeId);
+    void loadCufds(val, formData.pointSaleId, formData.branchOfficeId);
   };
 
   const handleEndDateChange = (val: string) => {
@@ -235,14 +272,14 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
       pointSaleId: nextPointSaleId,
     }));
     if (formData.startDate) {
-      loadCufds(formData.startDate, nextPointSaleId, branchId);
+      void loadCufds(formData.startDate, nextPointSaleId, branchId);
     }
   };
 
   const handlePointSaleChange = (pointSaleId: string) => {
     setFormData((prev) => ({ ...prev, pointSaleId }));
     if (formData.startDate) {
-      loadCufds(formData.startDate, pointSaleId, formData.branchOfficeId);
+      void loadCufds(formData.startDate, pointSaleId, formData.branchOfficeId);
     }
   };
 
@@ -273,9 +310,9 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
         invoiceIds: selectedInvoiceIds,
       });
       setLinkModalId(null);
-      loadEvents();
-    } catch (err: any) {
-      setError(err.message || 'Error al vincular facturas');
+      reload();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al vincular facturas');
     }
   };
 
@@ -284,9 +321,9 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
       await apiPost(`/significant-event/${eventId}/unlink-invoices`, {
         invoiceIds: [invoiceId],
       });
-      loadEvents();
-    } catch (err: any) {
-      setError(err.message || 'Error al desvincular factura');
+      reload();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al desvincular factura');
     }
   };
 
@@ -316,9 +353,9 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
         });
       }
       setShowModal(false);
-      loadEvents();
-    } catch (err: any) {
-      setError(err.message || 'Error al guardar evento significativo');
+      reload();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al guardar evento significativo');
     }
   };
 
@@ -326,9 +363,9 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
     if (!confirm('¿Eliminar este evento significativo?')) return;
     try {
       await apiDelete(`/significant-event/${id}`);
-      loadEvents();
-    } catch (err: any) {
-      setError(err.message || 'Error al eliminar');
+      reload();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al eliminar');
     }
   };
 
@@ -340,10 +377,9 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
         { id },
       );
       alert(res.mensaje || (res.transaccion ? 'Facturas sincronizadas' : 'Error al sincronizar'));
-      setSendModalId(null);
-      loadEvents();
-    } catch (err: any) {
-      setError(err.message || 'Error al sincronizar facturas');
+      reload();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al sincronizar facturas');
     }
   };
 
@@ -360,85 +396,143 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
         `Verificadas: ${res.verificadas}\nSincronizadas: ${res.sincronizadas}\nPendientes: ${res.pendientes}` +
           (res.transactionReceipt ? '\nRecepción del evento completada' : ''),
       );
-      loadEvents();
-    } catch (err: any) {
-      setError(err.message || 'Error al verificar facturas');
+      reload();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al verificar facturas');
     }
   };
 
   const filteredPointsSale = pointsSale.filter((p) => Number(p.branchOfficeId) === Number(formData.branchOfficeId));
 
   return (
-    <div className="card">
-      <div className="card-header">
-        <h3>Eventos Significativos</h3>
-        <button className="btn btn-primary btn-sm" onClick={openCreateModal}>
-          Nuevo Evento Significativo
-        </button>
-      </div>
-      <div className="card-body">
-        {error && <div className="error-text mb-3">{error}</div>}
-        {loading ? (
-          <div className="text-center p-4">Cargando…</div>
+    <>
+      <ComponentCard
+        title="Eventos Significativos"
+        description={`${total} evento${total === 1 ? '' : 's'} activo${total === 1 ? '' : 's'}`}
+        headerRight={
+          <Button size="sm" startIcon={<Plus className="h-4 w-4" />} onClick={openCreateModal}>
+            Nuevo Evento Significativo
+          </Button>
+        }
+        bodyClassName="p-0"
+      >
+        {error && (
+          <div className="px-6 pt-6">
+            <Alert variant="error" message={error} onClose={() => setError(null)} />
+          </div>
+        )}
+        {loading && events.length === 0 ? (
+          <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">Cargando…</div>
         ) : events.length === 0 ? (
-          <div className="text-center p-4">Sin eventos significativos activos</div>
+          <div className="p-6 pt-4">
+            <Alert variant="info" message="Sin eventos significativos activos." />
+          </div>
         ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
+          <div className={loading ? 'overflow-x-auto opacity-60 transition-opacity' : 'overflow-x-auto'}>
+            <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+              <thead className="bg-gray-50 dark:bg-white/[0.03]">
                 <tr>
-                  <th>ID</th>
-                  <th>Codigo</th>
-                  <th>Motivo Evento</th>
-                  <th>CAFC</th>
-                  <th>Facturas</th>
-                  <th>Paquetes</th>
-                  <th>Fecha Inicio</th>
-                  <th>Fecha Fin</th>
-                  <th>CUFD Evento</th>
-                  <th>Siat</th>
-                  <th>Estado</th>
-                  <th>Acciones</th>
+                  {['ID', 'Código', 'Motivo Evento', 'CAFC', 'Facturas', 'Paquetes', 'Fecha Inicio', 'Fecha Fin', 'CUFD Evento', 'SIAT', 'Estado', 'Acciones'].map((h) => (
+                    <th
+                      key={h}
+                      className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+                    >
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
                 {events.map((item) => (
-                  <tr key={item.id}>
-                    <td>{item.id}</td>
-                    <td><code>{item.code}</code></td>
-                    <td>{item.reasonEvent?.description ?? item.reasonEventCode ?? '-'}</td>
-                    <td><code>{item.contingencies?.[0]?.contingency?.cafc ?? '-'}</code></td>
-                    <td>
-                      <span className="badge badge-info">{item.invoices?.length ?? 0}</span>
-                      <button className="btn btn-secondary btn-sm ml-2" onClick={() => openLinkModal(item.id)}>Vincular</button>
+                  <tr key={item.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]">
+                    <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{item.id}</td>
+                    <td className="px-4 py-3">
+                      <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-700 dark:bg-white/10 dark:text-gray-300">
+                        {item.code}
+                      </code>
                     </td>
-                    <td>
-                      <span className="badge badge-warning">{item.packageReceptions?.length ?? 0}</span>
+                    <td className="px-4 py-3 text-gray-700 dark:text-gray-300">
+                      {item.reasonEvent?.description ?? item.reasonEventCode ?? '-'}
                     </td>
-                    <td>{formatDateTimeDisplay(item.startDate)}</td>
-                    <td>{formatDateTimeDisplay(item.endDate)}</td>
-                    <td>
+                    <td className="px-4 py-3">
+                      <code className="font-mono text-xs text-gray-700 dark:text-gray-300">
+                        {item.contingencies?.[0]?.contingency?.cafc ?? '-'}
+                      </code>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <Badge color="info" size="sm">{item.invoices?.length ?? 0}</Badge>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          startIcon={<Link2 className="h-3.5 w-3.5" />}
+                          onClick={() => void openLinkModal(item.id)}
+                        >
+                          Vincular
+                        </Button>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge color="warning" size="sm">{item.packageReceptions?.length ?? 0}</Badge>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-700 dark:text-gray-300">
+                      {formatDateTimeDisplay(item.startDate)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-700 dark:text-gray-300">
+                      {formatDateTimeDisplay(item.endDate)}
+                    </td>
+                    <td className="px-4 py-3">
                       {item.cufdEvent ? (
-                        <code title={item.cufdEvent}>
+                        <code className="font-mono text-xs text-gray-700 dark:text-gray-300" title={item.cufdEvent}>
                           {item.cufdEvent.substring(0, 12)}...
                         </code>
                       ) : '-'}
                     </td>
-                    <td>
-                      <span className={`badge ${item.transactionReceipt === '1' ? 'badge-success' : 'badge-neutral'}`}>
+                    <td className="px-4 py-3">
+                      <Badge color={item.transactionReceipt === '1' ? 'success' : 'neutral'} size="sm">
                         {item.transactionReceipt === '1' ? 'Completado' : 'Pendiente'}
-                      </span>
+                      </Badge>
                     </td>
-                    <td>
-                      <span className={`badge ${item.state === 1 ? 'badge-success' : 'badge-neutral'}`}>
+                    <td className="px-4 py-3">
+                      <Badge color={item.state === 1 ? 'success' : 'neutral'} size="sm">
                         {item.state === 1 ? 'Activo' : 'Inactivo'}
-                      </span>
+                      </Badge>
                     </td>
-                    <td>
-                      <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(item)}>Editar</button>
-                      <button className="btn btn-danger btn-sm" onClick={() => handleDelete(item.id)}>Eliminar</button>
-                      <button className="btn btn-info btn-sm" onClick={() => handleSendInvoices(item.id)}>Enviar Facturas</button>
-                      <button className="btn btn-warning btn-sm" onClick={() => handleVerifyInvoices(item.id)}>Verificar Facturas</button>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          startIcon={<Pencil className="h-3.5 w-3.5" />}
+                          onClick={() => openEditModal(item)}
+                        >
+                          Editar
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          startIcon={<Trash2 className="h-3.5 w-3.5" />}
+                          onClick={() => void handleDelete(item.id)}
+                        >
+                          Eliminar
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          startIcon={<Send className="h-3.5 w-3.5" />}
+                          onClick={() => void handleSendInvoices(item.id)}
+                        >
+                          Enviar Facturas
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          startIcon={<ShieldCheck className="h-3.5 w-3.5" />}
+                          onClick={() => void handleVerifyInvoices(item.id)}
+                        >
+                          Verificar Facturas
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -446,264 +540,267 @@ export function SignificantEventList({ branches, pointsSale }: SignificantEventL
             </table>
           </div>
         )}
-      </div>
 
-      {/* Create/Edit Modal */}
-      {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal modal-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h4>{modalMode === 'create' ? 'Crear' : 'Editar'} Evento Significativo</h4>
-              <button className="btn-close" onClick={() => setShowModal(false)}>&times;</button>
-            </div>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
-                {cufdError && <div className="alert alert-warning mb-3 text-sm">{cufdError}</div>}
+        {total > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            disabled={loading}
+          />
+        )}
+      </ComponentCard>
 
-                <div className="grid grid-2">
-                  <label className="field">
-                    <span>Sucursal *</span>
-                    <select
-                      className="input"
-                      value={formData.branchOfficeId}
-                      onChange={(e) => handleBranchChange(e.target.value)}
-                      required
-                    >
-                      <option value="">Seleccione Sucursal...</option>
-                      {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                    </select>
-                  </label>
+      <Modal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title={`${modalMode === 'create' ? 'Crear' : 'Editar'} Evento Significativo`}
+        className="max-w-3xl"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {cufdError && <Alert variant="warning" message={cufdError} />}
 
-                  <label className="field">
-                    <span>Punto de Venta *</span>
-                    <select
-                      className="input"
-                      value={formData.pointSaleId}
-                      onChange={(e) => handlePointSaleChange(e.target.value)}
-                      required
-                      disabled={!formData.branchOfficeId}
-                    >
-                      <option value="">Seleccione Punto de Venta...</option>
-                      {filteredPointsSale.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.pointSaleName} ({p.pointSaleCode})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Sucursal *">
+              <select
+                className={inputClass}
+                value={formData.branchOfficeId}
+                onChange={(e) => handleBranchChange(e.target.value)}
+                required
+              >
+                <option value="">Seleccione Sucursal...</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </Field>
 
-                <div className="grid grid-2">
-                  <label className="field">
-                    <span>Fecha Inicio (con hora y min) *</span>
-                    <input
-                      type="datetime-local"
-                      className="input"
-                      value={formData.startDate}
-                      onChange={(e) => handleStartDateChange(e.target.value)}
-                      required
-                    />
-                  </label>
+            <Field label="Punto de Venta *">
+              <select
+                className={inputClass}
+                value={formData.pointSaleId}
+                onChange={(e) => handlePointSaleChange(e.target.value)}
+                required
+                disabled={!formData.branchOfficeId}
+              >
+                <option value="">Seleccione Punto de Venta...</option>
+                {filteredPointsSale.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.pointSaleName} ({p.pointSaleCode})
+                  </option>
+                ))}
+              </select>
+            </Field>
 
-                  <label className="field">
-                    <span>Fecha Fin (con hora y min) *</span>
-                    <input
-                      type="datetime-local"
-                      className="input"
-                      value={formData.endDate}
-                      onChange={(e) => handleEndDateChange(e.target.value)}
-                      required
-                    />
-                  </label>
-                </div>
+            <Field label="Fecha Inicio (con hora y min) *">
+              <input
+                type="datetime-local"
+                className={inputClass}
+                value={formData.startDate}
+                onChange={(e) => handleStartDateChange(e.target.value)}
+                required
+              />
+            </Field>
 
-                <div className="grid grid-2">
-                  <label className="field">
-                    <span>CUFD (SIAT) Evento * {loadingCufds && <small className="text-info">(Buscando CUFD...)</small>}</span>
-                    {cufds.length > 0 ? (
-                      <select
-                        className="input"
-                        value={formData.cufdId}
-                        onChange={(e) => handleCufdSelect(e.target.value)}
-                        required
-                      >
-                        <option value="">Seleccione CUFD...</option>
-                        {cufds.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {`(${formatDateTimeDisplay(c.startDate)}) - (${formatDateTimeDisplay(c.effectiveDate)}) [${c.code.substring(0, 16)}...]`}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <div className="d-flex gap-2">
-                        <input
-                          className="input"
-                          placeholder={loadingCufds ? 'Consultando CUFD...' : 'Ingrese código CUFD del evento'}
-                          value={formData.cufdEvent}
-                          onChange={(e) => setFormData((prev) => ({ ...prev, cufdEvent: e.target.value }))}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => loadCufds(formData.startDate, formData.pointSaleId, formData.branchOfficeId)}
-                          disabled={loadingCufds || !formData.startDate}
-                        >
-                          Buscar
-                        </button>
-                      </div>
-                    )}
-                  </label>
+            <Field label="Fecha Fin (con hora y min) *">
+              <input
+                type="datetime-local"
+                className={inputClass}
+                value={formData.endDate}
+                onChange={(e) => handleEndDateChange(e.target.value)}
+                required
+              />
+            </Field>
 
-                  <label className="field">
-                    <span>Documento Sector (SIAT)</span>
-                    <select
-                      className="input"
-                      value={formData.sectorDocumentId}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, sectorDocumentId: e.target.value }))}
-                    >
-                      <option value="">Seleccione Documento Sector...</option>
-                      {sectorDocuments.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.description} ({s.classifierCode})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <div className="grid grid-2">
-                  <label className="field">
-                    <span>Motivo Evento (SIAT) *</span>
-                    <select
-                      className="input"
-                      value={formData.reasonEventId}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, reasonEventId: e.target.value }))}
-                      required
-                    >
-                      <option value="">Seleccione Motivo...</option>
-                      {reasonEvents.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.description} ({r.classifierCode})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="field">
-                    <span>CAFC (Contingencia / Si aplica)</span>
-                    <select
-                      className="input"
-                      value={formData.contingencyId}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, contingencyId: e.target.value }))}
-                    >
-                      <option value="">Sin CAFC (Solo contingencia online/offline)</option>
-                      {contingencies.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.cafc} (Cant: {c.quantityInit}-{c.quantityFinish})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              <div className="modal-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
-                  Cancelar
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  {modalMode === 'create' ? 'Solicitar / Registrar' : 'Guardar Cambios'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Link Invoices Modal */}
-      {linkModalId && (
-        <div className="modal-overlay" onClick={() => setLinkModalId(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h4>Vincular Facturas al Evento Significativo</h4>
-              <button className="btn-close" onClick={() => setLinkModalId(null)}>&times;</button>
-            </div>
-            <div className="modal-body">
-              {availableInvoices.length === 0 ? (
-                <p>No hay facturas disponibles para vincular</p>
+            <Field
+              label={
+                <>
+                  CUFD (SIAT) Evento *
+                  {loadingCufds && (
+                    <span className="ml-2 font-normal normal-case text-sky-600 dark:text-sky-400">
+                      (Buscando CUFD...)
+                    </span>
+                  )}
+                </>
+              }
+            >
+              {cufds.length > 0 ? (
+                <select
+                  className={inputClass}
+                  value={formData.cufdId}
+                  onChange={(e) => handleCufdSelect(e.target.value)}
+                  required
+                >
+                  <option value="">Seleccione CUFD...</option>
+                  {cufds.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {`(${formatDateTimeDisplay(c.startDate)}) - (${formatDateTimeDisplay(c.effectiveDate)}) [${c.code.substring(0, 16)}...]`}
+                    </option>
+                  ))}
+                </select>
               ) : (
-                <div className="table-wrap">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>
-                          <input
-                            type="checkbox"
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedInvoiceIds(availableInvoices.map((i) => i.id));
-                              } else {
-                                setSelectedInvoiceIds([]);
-                              }
-                            }}
-                          />
-                        </th>
-                        <th>Número</th>
-                        <th>Cliente</th>
-                        <th>Fecha</th>
-                        <th>Total</th>
-                        <th>Estado Sync</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {availableInvoices.map((inv) => (
-                        <tr key={inv.id}>
-                          <td>
-                            <input
-                              type="checkbox"
-                              checked={selectedInvoiceIds.includes(inv.id)}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelectedInvoiceIds((prev) => [...prev, inv.id]);
-                                } else {
-                                  setSelectedInvoiceIds((prev) => prev.filter((id) => id !== inv.id));
-                                }
-                              }}
-                            />
-                          </td>
-                          <td>{inv.invoiceNumFormat || inv.invoiceNum}</td>
-                          <td>{inv.customerName}</td>
-                          <td>{formatDateTimeDisplay(inv.invoiceDate)}</td>
-                          <td>{inv.total}</td>
-                          <td>
-                            <span className={`badge ${inv.synchronizedSiat === 1 ? 'badge-success' : 'badge-warning'}`}>
-                              {inv.synchronizedSiat === 1 ? 'Sincronizado' : 'Pendiente'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    className={inputClass}
+                    placeholder={loadingCufds ? 'Consultando CUFD...' : 'Ingrese código CUFD del evento'}
+                    value={formData.cufdEvent}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, cufdEvent: e.target.value }))}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => void loadCufds(formData.startDate, formData.pointSaleId, formData.branchOfficeId)}
+                    disabled={loadingCufds || !formData.startDate}
+                  >
+                    Buscar
+                  </Button>
                 </div>
               )}
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setLinkModalId(null)}>
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleLinkInvoices}
-                disabled={selectedInvoiceIds.length === 0}
+            </Field>
+
+            <Field label="Documento Sector (SIAT)">
+              <select
+                className={inputClass}
+                value={formData.sectorDocumentId}
+                onChange={(e) => setFormData((prev) => ({ ...prev, sectorDocumentId: e.target.value }))}
               >
+                <option value="">Seleccione Documento Sector...</option>
+                {sectorDocuments.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.description} ({s.classifierCode})
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Motivo Evento (SIAT) *">
+              <select
+                className={inputClass}
+                value={formData.reasonEventId}
+                onChange={(e) => setFormData((prev) => ({ ...prev, reasonEventId: e.target.value }))}
+                required
+              >
+                <option value="">Seleccione Motivo...</option>
+                {reasonEvents.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.description} ({r.classifierCode})
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="CAFC (Contingencia / Si aplica)">
+              <select
+                className={inputClass}
+                value={formData.contingencyId}
+                onChange={(e) => setFormData((prev) => ({ ...prev, contingencyId: e.target.value }))}
+              >
+                <option value="">Sin CAFC (Solo contingencia online/offline)</option>
+                {contingencies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.cafc} (Cant: {c.quantityInit}-{c.quantityFinish})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
+            <Button variant="outline" onClick={() => setShowModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit">
+              {modalMode === 'create' ? 'Solicitar / Registrar' : 'Guardar Cambios'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!linkModalId}
+        onClose={() => setLinkModalId(null)}
+        title="Vincular Facturas al Evento Significativo"
+        className="max-w-4xl"
+      >
+        {availableInvoices.length === 0 ? (
+          <Alert variant="info" message="No hay facturas disponibles para vincular." />
+        ) : (
+          <div className="space-y-4">
+            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+              <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+                <thead className="bg-gray-50 dark:bg-white/[0.03]">
+                  <tr>
+                    <th className="px-4 py-3 text-left">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedInvoiceIds(availableInvoices.map((i) => i.id));
+                          } else {
+                            setSelectedInvoiceIds([]);
+                          }
+                        }}
+                      />
+                    </th>
+                    {['Número', 'Cliente', 'Fecha', 'Total', 'Estado Sync'].map((h) => (
+                      <th
+                        key={h}
+                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
+                  {availableInvoices.map((inv) => (
+                    <tr key={inv.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]">
+                      <td className="px-4 py-3">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                          checked={selectedInvoiceIds.includes(inv.id)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedInvoiceIds((prev) => [...prev, inv.id]);
+                            } else {
+                              setSelectedInvoiceIds((prev) => prev.filter((id) => id !== inv.id));
+                            }
+                          }}
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-gray-700 dark:text-gray-300">
+                        {inv.invoiceNumFormat || inv.invoiceNum}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{inv.customerName}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-gray-700 dark:text-gray-300">
+                        {formatDateTimeDisplay(inv.invoiceDate)}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{inv.total}</td>
+                      <td className="px-4 py-3">
+                        <Badge color={inv.synchronizedSiat === 1 ? 'success' : 'warning'} size="sm">
+                          {inv.synchronizedSiat === 1 ? 'Sincronizado' : 'Pendiente'}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
+              <Button variant="outline" onClick={() => setLinkModalId(null)}>
+                Cancelar
+              </Button>
+              <Button onClick={handleLinkInvoices} disabled={selectedInvoiceIds.length === 0}>
                 Vincular ({selectedInvoiceIds.length})
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </Modal>
+    </>
   );
 }
 

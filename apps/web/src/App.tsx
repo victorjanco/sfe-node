@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
+import { AppLayout } from './layout/AppLayout';
 import { Login } from './components/Login';
 import { SaleForm } from './components/SaleForm';
 import { SalesList } from './components/SalesList';
@@ -21,7 +23,6 @@ import { CustomersList } from './components/CustomersList';
 import { Reports } from './components/Reports';
 import { ExportReports } from './components/ExportReports';
 import { AdminConfig } from './components/AdminConfig';
-import { Sidebar } from './components/Sidebar';
 import { UserEdit } from './components/UserEdit';
 import { SiatModule } from './components/SiatModule';
 import { SignificantEventPage } from './components/SignificantEventPage';
@@ -199,37 +200,12 @@ function AppRoutes() {
   );
 }
 
-function AppLayout() {
-  const { user, logout } = useAuth();
-  const [tab, setTab] = useState<'venta' | 'ventas'>('venta');
-
-  return (
-    <div className="app-layout">
-      <Sidebar />
-      <main className="main-content">
-        <div className="app">
-          <header className="app-header">
-            <h1>SFE Facturación — Compra Venta</h1>
-            <div className="header-right">
-              <span className="user-info">{user?.username} ({user?.roles.join(', ')})</span>
-              <button className="btn btn-secondary" onClick={logout}>Salir</button>
-            </div>
-          </header>
-          <main className="app-main">
-            <Outlet />
-          </main>
-        </div>
-      </main>
-    </div>
-  );
-}
-
 function App() {
   const { initialized } = useAuth();
 
   if (!initialized) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)]">
         <div className="card p-4 text-center">Cargando...</div>
       </div>
     );
@@ -244,9 +220,11 @@ function App() {
 
 function AppRoot() {
   return (
-    <AuthProvider>
-      <App />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 

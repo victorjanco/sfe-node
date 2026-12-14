@@ -48,6 +48,36 @@ export class RolesService {
     });
   }
 
+  /** Versión paginada de `findAll`; `GET /roles` sigue devolviendo un array. */
+  async findAllPaginated(opts: { page?: number; pageSize?: number } = {}) {
+    const rawSize = Number(opts.pageSize);
+    const pageSize =
+      Number.isFinite(rawSize) && rawSize > 0 ? Math.min(Math.floor(rawSize), 500) : 20;
+    const rawPage = Number(opts.page);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+
+    const include = {
+      rolePermissions: {
+        include: { permission: true },
+      },
+      userRoles: {
+        include: { user: true },
+      },
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.role.findMany({
+        include,
+        orderBy: { id: 'asc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.role.count(),
+    ]);
+
+    return { items, total, page, pageSize };
+  }
+
   async findOne(id: number) {
     const role = await this.prisma.role.findUnique({
       where: { id },

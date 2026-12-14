@@ -1,31 +1,51 @@
-:root {
-  --bg: #f4f6f9;
-  --surface: #ffffff;
-  --border: #e2e6ec;
-  --text: #1f2937;
-  --muted: #6b7280;
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
-  --success: #16a34a;
-  --danger: #dc2626;
-  --warning: #d97706;
-  --radius: 10px;
-  --shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg: #f4f6f9;
+    --surface: #ffffff;
+    --surface-muted: #fafbfc;
+    --surface-alt: #f3f4f6;
+    --border: #e2e6ec;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --primary: #465fff;
+    --primary-dark: #3641f5;
+    --success: #16a34a;
+    --danger: #dc2626;
+    --warning: #d97706;
+    --radius: 10px;
+    --shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+  }
+
+  html.dark {
+    --bg: #101828;
+    --surface: #1a2231;
+    --surface-muted: #1e293b;
+    --surface-alt: #24303f;
+    --border: #2d3748;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
 }
 
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
+@layer components {
 .app {
   max-width: 1080px;
   margin: 0 auto;
@@ -74,6 +94,7 @@ body {
 .app-main {
   display: grid;
   gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .card {
@@ -91,7 +112,7 @@ body {
   gap: 8px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border);
-  background: #fafbfc;
+  background: var(--surface-muted);
 }
 
 .card-header h3 {
@@ -156,7 +177,8 @@ body {
   border: 1px solid var(--border);
   border-radius: 7px;
   font-size: 14px;
-  background: #fff;
+  background: var(--surface);
+  color: var(--text);
 }
 
 .input:focus {
@@ -186,7 +208,8 @@ body {
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 7px;
-  background: #fff;
+  background: var(--surface);
+  color: var(--text);
   cursor: pointer;
   font-size: 13px;
 }
@@ -202,7 +225,7 @@ body {
   padding: 12px;
   border: 1px dashed var(--border);
   border-radius: var(--radius);
-  background: #fafbfc;
+  background: var(--surface-muted);
 }
 
 .notice {
@@ -258,7 +281,7 @@ body {
 }
 
 .table thead th {
-  background: #f3f4f6;
+  background: var(--surface-alt);
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -267,7 +290,7 @@ body {
 
 .table tfoot td {
   font-weight: 600;
-  background: #fafbfc;
+  background: var(--surface-muted);
 }
 
 .draft-row {
@@ -317,6 +340,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   background: var(--surface);
+  color: var(--text);
   border: 1px solid var(--border);
 }
 
@@ -353,7 +377,7 @@ body {
 }
 
 .btn-secondary {
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
 }
 
@@ -542,7 +566,8 @@ body {
   border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 15px;
-  background: #fff;
+  background: var(--surface);
+  color: var(--text);
 }
 
 .login-card .form-group input:focus {
@@ -904,4 +929,5 @@ body {
 .card-header h4 {
   margin: 0;
   font-size: 14px;
+}
 }

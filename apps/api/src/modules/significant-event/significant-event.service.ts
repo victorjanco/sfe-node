@@ -55,6 +55,39 @@ export class SignificantEventService {
     });
   }
 
+  /**
+   * Versión paginada de `findEnabled`.
+   *
+   * Se expone en un endpoint separado (`get_list_enabled_paginated`) porque
+   * `get_list_enabled` sigue devolviendo un array para los catálogos de venta.
+   */
+  async findEnabledPaginated(opts: { page?: number; pageSize?: number } = {}) {
+    const rawSize = Number(opts.pageSize);
+    const pageSize =
+      Number.isFinite(rawSize) && rawSize > 0 ? Math.min(Math.floor(rawSize), 500) : 20;
+    const rawPage = Number(opts.page);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+    const where = { state: 1 };
+
+    const [items, total] = await Promise.all([
+      this.prisma.significantEvent.findMany({
+        where,
+        include: {
+          reasonEvent: true,
+          contingencies: { include: { contingency: true } },
+          invoices: { include: { invoice: true } },
+          packageReceptions: { include: { validations: true } },
+        },
+        orderBy: { id: 'asc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.significantEvent.count({ where }),
+    ]);
+
+    return { items, total, page, pageSize };
+  }
+
   async getCufdsByDateRange(query: {
     startDate?: string;
     endDate?: string;

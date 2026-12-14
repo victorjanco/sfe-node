@@ -9,4 +9,6 @@ export class SaleQueryDto {
   @IsOptional() @IsString() state?: string;
   @IsOptional() @IsNumberString() take?: string;
   @IsOptional() @IsNumberString() skip?: string;
+  @IsOptional() @IsNumberString() page?: string;
+  @IsOptional() @IsNumberString() pageSize?: string;
 }

@@ -51,8 +51,11 @@ export class SaleController {
 
   @CheckAbility({ action: Action.Read, subject: 'NoteSale' })
   @Get('notes')
-  async notasVenta() {
-    return this.saleService.notasVenta();
+  async notasVenta(@Query('page') page?: string, @Query('pageSize') pageSize?: string) {
+    return this.saleService.notasVenta({
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+    });
   }
 
   /** Ventas pendientes de facturar con total < 5 Bs (factura 99003). */

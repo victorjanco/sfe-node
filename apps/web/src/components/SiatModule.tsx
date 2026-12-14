@@ -1,9 +1,12 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Pencil, Plus, RefreshCw, Trash2, Upload, Wifi } from 'lucide-react';
 import { apiGet, apiPost, apiPut, apiDelete } from '../api/client';
 import { SignificantEventList } from './SignificantEventList';
 import { ContingencyList } from './ContingencyList';
 import { formatDateBO } from '../utils/format';
+import { Alert, Badge, Button, ComponentCard, Modal } from './ui';
+import { cn } from '../utils/cn';
 
 interface SyncResponse {
   transaccion: boolean;
@@ -83,6 +86,33 @@ interface Company {
   systemCode: string;
 }
 
+const inputClass =
+  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 shadow-theme-xs transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:disabled:bg-gray-800';
+
+const labelClass =
+  'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400';
+
+const sectionTitleClass = 'text-sm font-semibold text-gray-800 dark:text-white/90';
+
+const thClass =
+  'px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400';
+
+const tdClass = 'px-4 py-3 text-gray-700 dark:text-gray-300';
+
+const codeClass =
+  'rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-700 dark:bg-white/10 dark:text-gray-300';
+
+const tableWrapClass = 'overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800';
+
+function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div>
+      <span className={labelClass}>{label}</span>
+      {children}
+    </div>
+  );
+}
+
 export function SiatModule() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<'cuis' | 'cufd' | 'puntos-venta' | 'catalogos' | 'token' | 'certificados' | 'significant-events' | 'contingencia'>('cuis');
@@ -160,9 +190,9 @@ const [formData, setFormData] = useState<{
     { key: 'sector_document_activity', label: 'Actividades Doc. Sector', url: '/catalog/sector_document_activity/get_list_enabled', cols: ['activityCode', 'sectorDocumentCode', 'sectorDocumentType'] },
     { key: 'unit_measure', label: 'Unidades Medida', url: '/catalog/unit_measure/get_list_enabled', cols: ['classifierCode', 'description'] },
     { key: 'identity_document_type', label: 'Tipos Doc. Identidad', url: '/catalog/identity_document_type/get_list_enabled', cols: ['classifierCode', 'description'] },
-    { key: 'payment_method_type', label: 'Métodos Pago', url: '/catalog/payment_method_type/get_list_enabled', cols: ['classifierCode', 'description'] },
+    { key: 'payment_method_type', label: 'MÃ©todos Pago', url: '/catalog/payment_method_type/get_list_enabled', cols: ['classifierCode', 'description'] },
     { key: 'currency', label: 'Monedas', url: '/catalog/currency/get_list_enabled', cols: ['classifierCode', 'description'] },
-    { key: 'reason_cancellation', label: 'Motivos Anulación', url: '/catalog/reason_cancellation/get_list_enabled', cols: ['classifierCode', 'description'] },
+    { key: 'reason_cancellation', label: 'Motivos AnulaciÃ³n', url: '/catalog/reason_cancellation/get_list_enabled', cols: ['classifierCode', 'description'] },
     { key: 'type_invoice_document', label: 'Tipos Factura', url: '/catalog/type_invoice_document/get_list_enabled', cols: ['classifierCode', 'description'] },
     { key: 'reason_event', label: 'Motivos Evento', url: '/catalog/reason_event/get_list_enabled', cols: ['classifierCode', 'description'] },
   ];
@@ -517,7 +547,7 @@ const [formData, setFormData] = useState<{
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('¿Eliminar este registro?')) return;
+    if (!confirm('Â¿Eliminar este registro?')) return;
     try {
       if (tab === 'cuis') {
         await apiDelete(`/siat/cuis/${id}`);
@@ -553,9 +583,9 @@ const [formData, setFormData] = useState<{
 const handleVerificarComunicacion = async () => {
   try {
     const res = await apiGet<SyncResponse>('/siat/verificar_comunicacion');
-    alert(`Comunicación: ${res.mensaje || (res.transaccion ? 'EXITOSA' : 'FALLIDA')}`);
+    alert(`ComunicaciÃ³n: ${res.mensaje || (res.transaccion ? 'EXITOSA' : 'FALLIDA')}`);
   } catch (err: any) {
-    setError(err.message || 'Error al verificar comunicación');
+    setError(err.message || 'Error al verificar comunicaciÃ³n');
   }
 };
 
@@ -563,13 +593,13 @@ const handleSincronizarTodo = async () => {
   try {
     setLoading(true);
     const res = await apiPost<SyncResponse>('/siat/sincronizar_parametros_siat', {});
-    alert(res.mensaje || (res.transaccion ? 'Sincronización completa exitosa' : 'Error en sincronización'));
+    alert(res.mensaje || (res.transaccion ? 'SincronizaciÃ³n completa exitosa' : 'Error en sincronizaciÃ³n'));
     loadCuis();
     loadCufd();
     loadPointsSale();
     loadAllCatalogCounts();
   } catch (err: any) {
-    setError(err.message || 'Error en sincronización completa');
+    setError(err.message || 'Error en sincronizaciÃ³n completa');
   } finally {
     setLoading(false);
   }
@@ -655,8 +685,8 @@ const handleSincronizarTodo = async () => {
       setLoading(true);
       const calls = [
       { label: 'Tipos Factura', url: '/siat/sincronizar_tipos_factura' },
-      { label: 'Motivo Anulación', url: '/siat/sincronizar_motivo_anulacion' },
-      { label: 'Tipo Método Pago', url: '/siat/sincronizar_tipo_metodo_pago' },
+      { label: 'Motivo AnulaciÃ³n', url: '/siat/sincronizar_motivo_anulacion' },
+      { label: 'Tipo MÃ©todo Pago', url: '/siat/sincronizar_tipo_metodo_pago' },
       { label: 'Tipo Moneda', url: '/siat/sincronizar_tipo_moneda' },
       { label: 'Unidad Medida', url: '/siat/sincronizar_unidad_medida' },
       { label: 'Tipo Doc. Identidad', url: '/siat/sincronizar_tipo_documento_identidad' },
@@ -674,254 +704,289 @@ const handleSincronizarTodo = async () => {
         alert(`${call.label}: ${res.mensajes?.[0]?.descripcion || 'Error'}`);
       }
     }
-    alert('Sincronización de parámetros completada');
+    alert('SincronizaciÃ³n de parÃ¡metros completada');
     loadCuis();
     loadCufd();
     loadPointsSale();
     loadAllCatalogCounts();
   } catch (err: any) {
-    setError(err.message || 'Error al sincronizar parámetros');
+    setError(err.message || 'Error al sincronizar parÃ¡metros');
   } finally {
       setLoading(false);
     }
   };
 
+  const tabItems: Array<{ key: typeof tab; label: string }> = [
+    { key: 'cuis', label: 'CUIS' },
+    { key: 'cufd', label: 'CUFD' },
+    { key: 'puntos-venta', label: 'Puntos de Venta' },
+    { key: 'token', label: 'Token' },
+    { key: 'certificados', label: 'Certificados' },
+    { key: 'catalogos', label: 'CatÃ¡logos' },
+    { key: 'significant-events', label: 'Eventos Sig.' },
+    { key: 'contingencia', label: 'Contingencia' },
+  ];
+
+  const modalTitle =
+    tab === 'cuis'
+      ? 'CUIS'
+      : tab === 'cufd'
+        ? 'CUFD'
+        : tab === 'puntos-venta'
+          ? 'Punto de Venta'
+          : tab === 'token'
+            ? 'Token'
+            : '';
+
   return (
-    <div className="card">
-      <div className="card-header">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
-          <div>
-            <h3>Módulo SIAT</h3>
-            {company && (
-              <div className="company-info" style={{ marginTop: '8px', padding: '12px', background: '#f8f9fa', borderRadius: '8px', border: '1px solid #e2e6ec' }}>
-                <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
-                  <div>
-                    <strong>Empresa:</strong> {company.nameCompany}
-                  </div>
-                  <div>
-                    <strong>NIT:</strong> {company.nit}
-                  </div>
-                  <div>
-                    <strong>Ambiente:</strong> {company.environmentCode === 2 ? 'Piloto' : company.environmentCode === 1 ? 'Producción' : 'Desconocido'} (Código: {company.environmentCode})
-                  </div>
-                  <div>
-                    <strong>Modalidad:</strong> {company.modalityCode === 1 ? 'Electrónica en Línea' : company.modalityCode === 2 ? 'Computarizada en Línea' : 'Desconocida'} (Código: {company.modalityCode})
-                  </div>
-                  <div>
-                    <strong>Sistema:</strong> {company.systemCode}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button className="btn btn-secondary btn-sm" onClick={handleVerificarComunicacion}>
-            Verificar Comunicación
-          </button>
-          <button className="btn btn-primary btn-sm" onClick={handleSincronizarTodo} disabled={loading}>
+    <ComponentCard
+      title="MÃ³dulo SIAT"
+      description={company ? `${company.nameCompany} Â· NIT ${company.nit}` : undefined}
+      headerRight={
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" startIcon={<Wifi className="h-3.5 w-3.5" />} onClick={handleVerificarComunicacion}>
+            Verificar ComunicaciÃ³n
+          </Button>
+          <Button size="sm" startIcon={<RefreshCw className="h-3.5 w-3.5" />} onClick={handleSincronizarTodo} disabled={loading}>
             Sincronizar Todo
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={handleSincronizarActividades} disabled={loading}>
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleSincronizarActividades} disabled={loading}>
             Sinc. Actividades
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={handleSincronizarProductos} disabled={loading}>
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleSincronizarProductos} disabled={loading}>
             Sinc. Productos
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={handleSincronizarPuntosVenta} disabled={loading}>
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleSincronizarPuntosVenta} disabled={loading}>
             Sinc. Puntos Venta
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={handleSincronizarTipoDocumentoSector} disabled={loading}>
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleSincronizarTipoDocumentoSector} disabled={loading}>
             Sinc. Tipo Doc. Sector
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={handleSincronizarActividadesDocumentoSector} disabled={loading}>
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleSincronizarActividadesDocumentoSector} disabled={loading}>
             Sinc. Actividades Doc. Sector
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={handleSincronizarLeyendasFactura} disabled={loading}>
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleSincronizarLeyendasFactura} disabled={loading}>
             Sinc. Leyendas Factura
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={handleSincronizarEventosSignificativos} disabled={loading}>
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleSincronizarEventosSignificativos} disabled={loading}>
             Sinc. Motivos Evento
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={handleSincronizarParametricas} disabled={loading}>
-            Sinc. Parámetros
-          </button>
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleSincronizarParametricas} disabled={loading}>
+            Sinc. ParÃ¡metros
+          </Button>
         </div>
-      </div>
-    </div>
-      <div className="card-body">
-        {error && <div className="error-text">{error}</div>}
-
-        <div className="tabs" style={{ marginBottom: '16px' }}>
-          <button className={`tab ${tab === 'cuis' ? 'active' : ''}`} onClick={() => setTab('cuis')}>
-            CUIS
-          </button>
-          <button className={`tab ${tab === 'cufd' ? 'active' : ''}`} onClick={() => setTab('cufd')}>
-            CUFD
-          </button>
-          <button className={`tab ${tab === 'puntos-venta' ? 'active' : ''}`} onClick={() => setTab('puntos-venta')}>
-            Puntos de Venta
-          </button>
-          <button className={`tab ${tab === 'token' ? 'active' : ''}`} onClick={() => setTab('token')}>
-            Token
-          </button>
-          <button className={`tab ${tab === 'certificados' ? 'active' : ''}`} onClick={() => setTab('certificados')}>
-            Certificados
-          </button>
-            <button className={`tab ${tab === 'catalogos' ? 'active' : ''}`} onClick={() => setTab('catalogos')}>
-              Catálogos
-            </button>
-            <button className={`tab ${tab === 'significant-events' ? 'active' : ''}`} onClick={() => setTab('significant-events')}>
-              Eventos Sig.
-            </button>
-            <button className={`tab ${tab === 'contingencia' ? 'active' : ''}`} onClick={() => setTab('contingencia')}>
-              Contingencia
-            </button>
-          </div>
-
-{tab === 'cuis' && (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h4>CUIS (Código Único de Identificación del Sistema)</h4>
-              <button className="btn btn-primary btn-sm" onClick={() => openCreateModal('cuis')}>
-                Nuevo CUIS
-              </button>
+      }
+    >
+      <div className="space-y-6">
+        {company && (
+          <div className="grid grid-cols-2 gap-4 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm dark:border-gray-800 dark:bg-white/[0.03] sm:grid-cols-3 lg:grid-cols-5">
+            <div>
+              <span className={labelClass}>Empresa</span>
+              <strong className="text-gray-900 dark:text-white">{company.nameCompany}</strong>
             </div>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
+            <div>
+              <span className={labelClass}>NIT</span>
+              <strong className="text-gray-900 dark:text-white">{company.nit}</strong>
+            </div>
+            <div>
+              <span className={labelClass}>Ambiente</span>
+              <strong className="text-gray-900 dark:text-white">
+                {company.environmentCode === 2
+                  ? 'Piloto'
+                  : company.environmentCode === 1
+                    ? 'ProducciÃ³n'
+                    : 'Desconocido'}{' '}
+                ({company.environmentCode})
+              </strong>
+            </div>
+            <div>
+              <span className={labelClass}>Modalidad</span>
+              <strong className="text-gray-900 dark:text-white">
+                {company.modalityCode === 1
+                  ? 'ElectrÃ³nica en LÃ­nea'
+                  : company.modalityCode === 2
+                    ? 'Computarizada en LÃ­nea'
+                    : 'Desconocida'}{' '}
+                ({company.modalityCode})
+              </strong>
+            </div>
+            <div>
+              <span className={labelClass}>Sistema</span>
+              <strong className="text-gray-900 dark:text-white">{company.systemCode}</strong>
+            </div>
+          </div>
+        )}
+
+        {error && <Alert variant="error" message={error} onClose={() => setError(null)} />}
+
+        <div className="flex flex-wrap gap-1.5 rounded-xl border border-gray-200 bg-gray-50 p-1.5 dark:border-gray-800 dark:bg-white/[0.03]">
+          {tabItems.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              className={cn(
+                'rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:text-sm',
+                tab === t.key
+                  ? 'bg-brand-500 text-white shadow-theme-xs'
+                  : 'text-gray-600 hover:bg-white hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white',
+              )}
+              onClick={() => setTab(t.key)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'cuis' && (
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className={sectionTitleClass}>CUIS (CÃ³digo Ãšnico de IdentificaciÃ³n del Sistema)</h4>
+              <Button size="sm" startIcon={<Plus className="h-4 w-4" />} onClick={() => openCreateModal('cuis')}>
+                Nuevo CUIS
+              </Button>
+            </div>
+            <div className={tableWrapClass}>
+              <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+                <thead className="bg-gray-50 dark:bg-white/[0.03]">
                   <tr>
-                    <th>ID</th>
-                    <th>Código</th>
-                    <th>Punto de Venta</th>
-                    <th>Sucursal</th>
-                    <th>Fecha Inicio</th>
-                    <th>Fecha Vigencia</th>
-                    <th>Estado</th>
-                    <th>Acciones</th>
+                    {['ID', 'CÃ³digo', 'Punto de Venta', 'Sucursal', 'Fecha Inicio', 'Fecha Vigencia', 'Estado', 'Acciones'].map((h) => (
+                      <th key={h} className={thClass}>{h}</th>
+                    ))}
                   </tr>
                 </thead>
-                <tbody>
-                  {cuisList.map(item => (
-                    <tr key={item.id}>
-                      <td>{item.id}</td>
-                      <td><code>{item.code}</code></td>
-                      <td>{item.pointSale?.pointSaleName || item.pointSaleId}</td>
-                      <td>{item.branchOffice?.name || item.pointSaleId}</td>
-                      <td>{formatDateBO(item.startDate)}</td>
-                      <td>{formatDateBO(item.effectiveDate)}</td>
-                      <td>
-                        <span className={`badge ${item.transaction ? 'badge-success' : 'badge-neutral'}`}>
-                          {item.transaction ? 'Vigente' : 'No vigente'}
-                        </span>
+                <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
+                  {cuisList.map((item) => (
+                    <tr key={item.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]">
+                      <td className={tdClass}>{item.id}</td>
+                      <td className={tdClass}>
+                        <code className={codeClass}>{item.code}</code>
                       </td>
-                      <td>
-                        <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(item)}>Editar</button>
-                        <button className="btn btn-danger btn-sm" onClick={() => handleDelete(item.id)}>Eliminar</button>
+                      <td className={tdClass}>{item.pointSale?.pointSaleName || item.pointSaleId}</td>
+                      <td className={tdClass}>{item.branchOffice?.name || item.pointSaleId}</td>
+                      <td className={tdClass}>{formatDateBO(item.startDate)}</td>
+                      <td className={tdClass}>{formatDateBO(item.effectiveDate)}</td>
+                      <td className={tdClass}>
+                        <Badge color={item.transaction ? 'success' : 'neutral'} size="sm">
+                          {item.transaction ? 'Vigente' : 'No vigente'}
+                        </Badge>
+                      </td>
+                      <td className={tdClass}>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button variant="outline" size="sm" startIcon={<Pencil className="h-3.5 w-3.5" />} onClick={() => openEditModal(item)}>
+                            Editar
+                          </Button>
+                          <Button variant="danger" size="sm" startIcon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => handleDelete(item.id)}>
+                            Eliminar
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </>
+          </section>
         )}
 
         {tab === 'cufd' && (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h4>CUFD (Código Único de Facturación Diaria)</h4>
-              <button className="btn btn-primary btn-sm" onClick={() => openCreateModal('cufd')}>
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className={sectionTitleClass}>CUFD (CÃ³digo Ãšnico de FacturaciÃ³n Diaria)</h4>
+              <Button size="sm" startIcon={<Plus className="h-4 w-4" />} onClick={() => openCreateModal('cufd')}>
                 Nuevo CUFD
-              </button>
+              </Button>
             </div>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
+            <div className={tableWrapClass}>
+              <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+                <thead className="bg-gray-50 dark:bg-white/[0.03]">
                   <tr>
-                    <th>ID</th>
-                    <th>Código</th>
-                    <th>Código Control</th>
-                    <th>CUIS</th>
-                    <th>Punto de Venta</th>
-                    <th>Sucursal</th>
-                    <th>Fecha Inicio</th>
-                    <th>Vigencia 1</th>
-                    <th>Vigencia 2</th>
-                    <th>Vigencia 3</th>
-                    <th>Estado</th>
-                    <th>Acciones</th>
+                    {['ID', 'CÃ³digo', 'CÃ³digo Control', 'CUIS', 'Punto de Venta', 'Sucursal', 'Fecha Inicio', 'Vigencia 1', 'Vigencia 2', 'Vigencia 3', 'Estado', 'Acciones'].map((h) => (
+                      <th key={h} className={thClass}>{h}</th>
+                    ))}
                   </tr>
                 </thead>
-                <tbody>
-                  {cufdList.map(item => (
-                    <tr key={item.id}>
-                      <td>{item.id}</td>
-                      <td><code>{item.code}</code></td>
-                      <td><code>{item.controlCode}</code></td>
-                      <td>{item.cuis?.code || item.cuisId}</td>
-                      <td>{item.pointSale?.pointSaleName || item.pointSaleId}</td>
-                      <td>{item.branchOffice?.name || item.branchOfficeId}</td>
-                      <td>{formatDateBO(item.startDate)}</td>
-                      <td>{formatDateBO(item.effectiveDate)}</td>
-                      <td>{formatDateBO(item.effectiveDate2)}</td>
-                      <td>{formatDateBO(item.effectiveDate3)}</td>
-                      <td>
-                        <span className={`badge ${item.transaction ? 'badge-success' : 'badge-neutral'}`}>
+                <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
+                  {cufdList.map((item) => (
+                    <tr key={item.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]">
+                      <td className={tdClass}>{item.id}</td>
+                      <td className={tdClass}><code className={codeClass}>{item.code}</code></td>
+                      <td className={tdClass}><code className={codeClass}>{item.controlCode}</code></td>
+                      <td className={tdClass}>{item.cuis?.code || item.cuisId}</td>
+                      <td className={tdClass}>{item.pointSale?.pointSaleName || item.pointSaleId}</td>
+                      <td className={tdClass}>{item.branchOffice?.name || item.branchOfficeId}</td>
+                      <td className={tdClass}>{formatDateBO(item.startDate)}</td>
+                      <td className={tdClass}>{formatDateBO(item.effectiveDate)}</td>
+                      <td className={tdClass}>{formatDateBO(item.effectiveDate2)}</td>
+                      <td className={tdClass}>{formatDateBO(item.effectiveDate3)}</td>
+                      <td className={tdClass}>
+                        <Badge color={item.transaction ? 'success' : 'neutral'} size="sm">
                           {item.transaction ? 'Vigente' : 'No vigente'}
-                        </span>
+                        </Badge>
                       </td>
-                      <td>
-                        <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(item)}>Editar</button>
-                        <button className="btn btn-danger btn-sm" onClick={() => handleDelete(item.id)}>Eliminar</button>
+                      <td className={tdClass}>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button variant="outline" size="sm" startIcon={<Pencil className="h-3.5 w-3.5" />} onClick={() => openEditModal(item)}>
+                            Editar
+                          </Button>
+                          <Button variant="danger" size="sm" startIcon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => handleDelete(item.id)}>
+                            Eliminar
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </>
+          </section>
         )}
 
         {tab === 'token' && (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h4>Token SIAT</h4>
-              <button className="btn btn-primary btn-sm" onClick={() => openCreateModal('token')}>
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className={sectionTitleClass}>Token SIAT</h4>
+              <Button size="sm" startIcon={<Plus className="h-4 w-4" />} onClick={() => openCreateModal('token')}>
                 Nuevo Token
-              </button>
+              </Button>
             </div>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
+            <div className={tableWrapClass}>
+              <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+                <thead className="bg-gray-50 dark:bg-white/[0.03]">
                   <tr>
-                    <th>ID</th>
-                    <th>Valor</th>
-                    <th>Versión</th>
-                    <th>Fecha Inicio</th>
-                    <th>Fecha Fin</th>
-                    <th>Estado</th>
-                    <th>Acciones</th>
+                    {['ID', 'Valor', 'VersiÃ³n', 'Fecha Inicio', 'Fecha Fin', 'Estado', 'Acciones'].map((h) => (
+                      <th key={h} className={thClass}>{h}</th>
+                    ))}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
                   {tokens.length === 0 ? (
-                    <tr><td colSpan={7} className="text-center">Sin tokens registrados</td></tr>
+                    <tr>
+                      <td colSpan={7} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
+                        Sin tokens registrados
+                      </td>
+                    </tr>
                   ) : (
-                    tokens.map(item => (
-                      <tr key={item.id}>
-                        <td>{item.id}</td>
-                        <td><code>{item.value}</code></td>
-                        <td>{item.version}</td>
-                        <td>{item.startDate?.split('T')[0] || '-'}</td>
-                        <td>{item.endDate?.split('T')[0] || '-'}</td>
-                        <td>
-                          <span className={`badge ${item.state === 1 ? 'badge-success' : 'badge-neutral'}`}>
+                    tokens.map((item) => (
+                      <tr key={item.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]">
+                        <td className={tdClass}>{item.id}</td>
+                        <td className={tdClass}><code className={codeClass}>{item.value}</code></td>
+                        <td className={tdClass}>{item.version}</td>
+                        <td className={tdClass}>{item.startDate?.split('T')[0] || '-'}</td>
+                        <td className={tdClass}>{item.endDate?.split('T')[0] || '-'}</td>
+                        <td className={tdClass}>
+                          <Badge color={item.state === 1 ? 'success' : 'neutral'} size="sm">
                             {item.state === 1 ? 'Habilitado' : 'Deshabilitado'}
-                          </span>
+                          </Badge>
                         </td>
-                        <td>
-                          <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(item)}>Editar</button>
-                          <button className="btn btn-danger btn-sm" onClick={() => handleDelete(item.id)}>Eliminar</button>
+                        <td className={tdClass}>
+                          <div className="flex flex-wrap gap-1.5">
+                            <Button variant="outline" size="sm" startIcon={<Pencil className="h-3.5 w-3.5" />} onClick={() => openEditModal(item)}>
+                              Editar
+                            </Button>
+                            <Button variant="danger" size="sm" startIcon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => handleDelete(item.id)}>
+                              Eliminar
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -929,92 +994,92 @@ const handleSincronizarTodo = async () => {
                 </tbody>
               </table>
             </div>
-          </>
+          </section>
         )}
 
         {tab === 'puntos-venta' && (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h4>Puntos de Venta</h4>
-              <button className="btn btn-primary btn-sm" onClick={() => openCreateModal('puntos-venta')}>
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className={sectionTitleClass}>Puntos de Venta</h4>
+              <Button size="sm" startIcon={<Plus className="h-4 w-4" />} onClick={() => openCreateModal('puntos-venta')}>
                 Nuevo Punto de Venta
-              </button>
+              </Button>
             </div>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
+            <div className={tableWrapClass}>
+              <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+                <thead className="bg-gray-50 dark:bg-white/[0.03]">
                   <tr>
-                    <th>ID</th>
-                    <th>Código</th>
-                    <th>Nombre</th>
-                    <th>Tipo</th>
-                    <th>Sucursal</th>
-                    <th>Descripción</th>
-                    <th>Estado</th>
-                    <th>Acciones</th>
+                    {['ID', 'CÃ³digo', 'Nombre', 'Tipo', 'Sucursal', 'DescripciÃ³n', 'Estado', 'Acciones'].map((h) => (
+                      <th key={h} className={thClass}>{h}</th>
+                    ))}
                   </tr>
                 </thead>
-                <tbody>
-                  {pointsSale.map(item => (
-                    <tr key={item.id}>
-                      <td>{item.id}</td>
-                      <td>{item.pointSaleCode}</td>
-                      <td>{item.pointSaleName}</td>
-                      <td>{item.pointSaleTypeName}</td>
-                      <td>{item.branchOffice?.name || item.branchOfficeId}</td>
-                      <td>{item.description || '-'}</td>
-                      <td>
-                        <span className={`badge ${item.state === 1 ? 'badge-success' : 'badge-neutral'}`}>
+                <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
+                  {pointsSale.map((item) => (
+                    <tr key={item.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]">
+                      <td className={tdClass}>{item.id}</td>
+                      <td className={tdClass}>{item.pointSaleCode}</td>
+                      <td className={tdClass}>{item.pointSaleName}</td>
+                      <td className={tdClass}>{item.pointSaleTypeName}</td>
+                      <td className={tdClass}>{item.branchOffice?.name || item.branchOfficeId}</td>
+                      <td className={tdClass}>{item.description || '-'}</td>
+                      <td className={tdClass}>
+                        <Badge color={item.state === 1 ? 'success' : 'neutral'} size="sm">
                           {item.state === 1 ? 'Activo' : 'Inactivo'}
-                        </span>
+                        </Badge>
                       </td>
-                      <td>
-                        <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(item)}>Editar</button>
-                        <button className="btn btn-danger btn-sm" onClick={() => handleDelete(item.id)}>Eliminar</button>
+                      <td className={tdClass}>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button variant="outline" size="sm" startIcon={<Pencil className="h-3.5 w-3.5" />} onClick={() => openEditModal(item)}>
+                            Editar
+                          </Button>
+                          <Button variant="danger" size="sm" startIcon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => handleDelete(item.id)}>
+                            Eliminar
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </>
+          </section>
         )}
 
         {tab === 'certificados' && (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h4>Certificados Digitales</h4>
-              <button className="btn btn-secondary btn-sm" onClick={loadCertificados} disabled={loading}>
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className={sectionTitleClass}>Certificados Digitales</h4>
+              <Button variant="outline" size="sm" startIcon={<RefreshCw className="h-3.5 w-3.5" />} onClick={loadCertificados} disabled={loading}>
                 Refrescar
-              </button>
+              </Button>
             </div>
 
             {certificados && (
-              <div style={{ marginBottom: '16px' }}>
-                <p style={{ fontSize: '12px', color: '#666', marginBottom: '8px' }}>
-                  Directorio: <code>{certificados.directorio}</code>
+              <div className="space-y-3">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Directorio: <code className={codeClass}>{certificados.directorio}</code>
                 </p>
-<div className="table-wrap" style={{ overflowX: 'auto' }}>
-                  <table className="table">
-                    <thead>
+                <div className={tableWrapClass}>
+                  <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+                    <thead className="bg-gray-50 dark:bg-white/[0.03]">
                       <tr>
-                        <th>Archivo</th>
-                        <th>Estado</th>
-                        <th>Tamaño</th>
-                        <th>Ruta</th>
+                        {['Archivo', 'Estado', 'TamaÃ±o', 'Ruta'].map((h) => (
+                          <th key={h} className={thClass}>{h}</th>
+                        ))}
                       </tr>
                     </thead>
-                    <tbody>
-                      {certificados.certificados.map(c => (
+                    <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
+                      {certificados.certificados.map((c) => (
                         <tr key={c.nombre}>
-                          <td><code>{c.nombre}</code></td>
-                          <td>
-                            <span className={`badge ${c.existe ? 'badge-success' : 'badge-neutral'}`}>
+                          <td className={tdClass}><code className={codeClass}>{c.nombre}</code></td>
+                          <td className={tdClass}>
+                            <Badge color={c.existe ? 'success' : 'neutral'} size="sm">
                               {c.existe ? 'Existe' : 'No existe'}
-                            </span>
+                            </Badge>
                           </td>
-                          <td>{c.existe ? `${c.bytes} bytes` : '-'}</td>
-                          <td><code style={{ fontSize: '11px' }}>{c.ruta}</code></td>
+                          <td className={tdClass}>{c.existe ? `${c.bytes} bytes` : '-'}</td>
+                          <td className={tdClass}><code className={codeClass}>{c.ruta}</code></td>
                         </tr>
                       ))}
                     </tbody>
@@ -1023,95 +1088,115 @@ const handleSincronizarTodo = async () => {
               </div>
             )}
 
-            <div className="card" style={{ marginTop: '8px' }}>
-              <div className="card-header"><h4>Registrar certificados</h4></div>
-              <form onSubmit={handleSubirCertificados}>
-                <div className="grid grid-2" style={{ padding: '16px' }}>
-                  <label className="field">
-                    <span>Certificado (certificado.pem)</span>
+            <div className="rounded-xl border border-gray-200 dark:border-gray-800">
+              <div className="border-b border-gray-100 px-5 py-4 dark:border-gray-800">
+                <h4 className={sectionTitleClass}>Registrar certificados</h4>
+              </div>
+              <form onSubmit={handleSubirCertificados} className="space-y-4 p-5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Field label="Certificado (certificado.pem)">
                     <input
                       type="file"
                       accept=".pem,text/plain"
-                      className="input"
-                      onChange={e => setCertificadoFile(e.target.files?.[0] || null)}
+                      className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-500 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-600 dark:text-gray-300"
+                      onChange={(e) => setCertificadoFile(e.target.files?.[0] || null)}
                     />
-                  </label>
-                  <label className="field">
-                    <span>Clave Privada (claveprivadakey.pem)</span>
+                  </Field>
+                  <Field label="Clave Privada (claveprivadakey.pem)">
                     <input
                       type="file"
                       accept=".pem,text/plain"
-                      className="input"
-                      onChange={e => setClavePrivadaFile(e.target.files?.[0] || null)}
+                      className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-500 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-600 dark:text-gray-300"
+                      onChange={(e) => setClavePrivadaFile(e.target.files?.[0] || null)}
                     />
-                  </label>
+                  </Field>
                 </div>
-                <div style={{ padding: '0 16px 16px' }}>
-                  <button type="submit" className="btn btn-primary" disabled={loading}>
+                <div className="flex justify-end">
+                  <Button type="submit" startIcon={<Upload className="h-4 w-4" />} disabled={loading}>
                     Registrar archivos
-                  </button>
+                  </Button>
                 </div>
               </form>
             </div>
-          </>
+          </section>
         )}
 
         {tab === 'catalogos' && (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
-              <h4>Catálogos Sincronizados</h4>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button className="btn btn-primary btn-sm" onClick={() => { loadAllCatalogCounts(); loadCatalog(catalogTab); }} disabled={loading}>
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className={sectionTitleClass}>CatÃ¡logos Sincronizados</h4>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  startIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                  onClick={() => { void loadAllCatalogCounts(); void loadCatalog(catalogTab); }}
+                  disabled={loading}
+                >
                   Refrescar
-                </button>
-                <button className="btn btn-secondary btn-sm" onClick={handleSincronizarTodo} disabled={loading}>
+                </Button>
+                <Button variant="outline" size="sm" onClick={handleSincronizarTodo} disabled={loading}>
                   Sincronizar Todo
-                </button>
+                </Button>
               </div>
             </div>
-            <div className="tabs" style={{ marginBottom: '12px', overflowX: 'auto', whiteSpace: 'nowrap' }}>
-              {CATALOGS.map(cat => (
+
+            <div className="flex flex-wrap gap-1.5 rounded-xl border border-gray-200 bg-gray-50 p-1.5 dark:border-gray-800 dark:bg-white/[0.03]">
+              {CATALOGS.map((cat) => (
                 <button
                   key={cat.key}
-                  className={`tab ${catalogTab === cat.key ? 'active' : ''}`}
+                  type="button"
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                    catalogTab === cat.key
+                      ? 'bg-brand-500 text-white shadow-theme-xs'
+                      : 'text-gray-600 hover:bg-white hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white',
+                  )}
                   onClick={() => setCatalogTab(cat.key)}
                 >
                   {cat.label}
-                  <span className="badge badge-neutral" style={{ marginLeft: '4px' }}>{catalogCounts[cat.key] ?? '-'}</span>
+                  <Badge color="neutral" size="sm">
+                    {catalogCounts[cat.key] ?? '-'}
+                  </Badge>
                 </button>
               ))}
             </div>
-            <div className="table-wrap" style={{ overflowX: 'auto' }}>
-              <table className="table" style={{ minWidth: 'max-content' }}>
-                <thead>
+
+            <div className={tableWrapClass}>
+              <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+                <thead className="bg-gray-50 dark:bg-white/[0.03]">
                   <tr>
-                    <th style={{ minWidth: '30px' }}>ID</th>
-                    {CATALOGS.find(c => c.key === catalogTab)?.cols.map(col => (
-                      <th key={col} style={{ minWidth: col === 'description' ? '200px' : '100px' }}>{col}</th>
+                    <th className={thClass}>ID</th>
+                    {CATALOGS.find((c) => c.key === catalogTab)?.cols.map((col) => (
+                      <th key={col} className={thClass}>{col}</th>
                     ))}
-                    <th style={{ minWidth: '80px' }}>Estado</th>
+                    <th className={thClass}>Estado</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
                   {catalogData.length === 0 ? (
-                    <tr><td colSpan={5} className="text-center">Sin datos sincronizados</td></tr>
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
+                        Sin datos sincronizados
+                      </td>
+                    </tr>
                   ) : (
-                    catalogData.map(item => (
-                      <tr key={item.id}>
-                        <td>{item.id}</td>
-                        {CATALOGS.find(c => c.key === catalogTab)?.cols.map(col => (
-                          <td key={col}>
+                    catalogData.map((item) => (
+                      <tr key={item.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]">
+                        <td className={tdClass}>{item.id}</td>
+                        {CATALOGS.find((c) => c.key === catalogTab)?.cols.map((col) => (
+                          <td key={col} className={tdClass}>
                             {col === 'productDescription' || col === 'legendDescription' ? (
                               <span>{item[col]}</span>
                             ) : (
-                              <code>{String(item[col] ?? '')}</code>
+                              <code className={codeClass}>{String(item[col] ?? '')}</code>
                             )}
                           </td>
                         ))}
-                        <td>
-                          <span className={`badge ${item.state === 1 ? 'badge-success' : 'badge-neutral'}`}>
+                        <td className={tdClass}>
+                          <Badge color={item.state === 1 ? 'success' : 'neutral'} size="sm">
                             {item.state === 1 ? 'Activo' : 'Inactivo'}
-                          </span>
+                          </Badge>
                         </td>
                       </tr>
                     ))
@@ -1119,149 +1204,183 @@ const handleSincronizarTodo = async () => {
                 </tbody>
               </table>
             </div>
-          </>
+          </section>
         )}
 
-        {tab === 'significant-events' && (
-          <SignificantEventList branches={branches} pointsSale={pointsSale} />
-        )}
+        {tab === 'significant-events' && <SignificantEventList branches={branches} pointsSale={pointsSale} />}
 
-        {tab === 'contingencia' && (
-          <ContingencyList branches={branches} />
-        )}
+        {tab === 'contingencia' && <ContingencyList branches={branches} />}
 
-        {/* Modal */}
-        {showModal && (
-          <div className="modal-overlay" onClick={() => setShowModal(false)}>
-            <div className="modal" onClick={e => e.stopPropagation()}>
-              <div className="modal-header">
-                <h4>{modalMode === 'create' ? 'Crear' : 'Editar'} {tab === 'cuis' ? 'CUIS' : tab === 'cufd' ? 'CUFD' : tab === 'puntos-venta' ? 'Punto de Venta' : tab === 'token' ? 'Token' : ''}</h4>
-                <button className="btn-close" onClick={() => setShowModal(false)}>&times;</button>
+        <Modal
+          isOpen={showModal}
+          onClose={() => setShowModal(false)}
+          title={`${modalMode === 'create' ? 'Crear' : 'Editar'} ${modalTitle}`}
+          className="max-w-3xl"
+        >
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {tab === 'cuis' && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Sucursal">
+                  <select
+                    className={inputClass}
+                    value={formData.branchOfficeId}
+                    onChange={(e) => setFormData({ ...formData, branchOfficeId: e.target.value, pointSaleId: '' })}
+                    required
+                  >
+                    <option value="">Seleccione...</option>
+                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="Punto de Venta">
+                  <select
+                    className={inputClass}
+                    value={formData.pointSaleId}
+                    onChange={(e) => setFormData({ ...formData, pointSaleId: e.target.value })}
+                    required
+                    disabled={!formData.branchOfficeId}
+                  >
+                    <option value="">Seleccione...</option>
+                    {pointsSale.filter((p) => Number(p.branchOfficeId) === Number(formData.branchOfficeId)).map((p) => (
+                      <option key={p.id} value={p.id}>{p.pointSaleName} ({p.pointSaleCode})</option>
+                    ))}
+                  </select>
+                </Field>
               </div>
-              <form onSubmit={handleSubmit}>
-                <div className="modal-body">
-                  {tab === 'cuis' && (
-                    <div className="grid grid-2">
-                      <label className="field">
-                        <span>Sucursal</span>
-                        <select className="input" value={formData.branchOfficeId} onChange={e => setFormData({...formData, branchOfficeId: e.target.value, pointSaleId: ''})} required>
-                          <option value="">Seleccione...</option>
-                          {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                        </select>
-                      </label>
-                      <label className="field">
-                        <span>Punto de Venta</span>
-                        <select className="input" value={formData.pointSaleId} onChange={e => setFormData({...formData, pointSaleId: e.target.value})} required disabled={!formData.branchOfficeId}>
-                          <option value="">Seleccione...</option>
-                          {pointsSale.filter(p => Number(p.branchOfficeId) === Number(formData.branchOfficeId)).map(p => (
-                            <option key={p.id} value={p.id}>{p.pointSaleName} ({p.pointSaleCode})</option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                  )}
-                  {tab === 'cufd' && (
-                    <div className="grid grid-2">
-                      <label className="field">
-                        <span>Sucursal</span>
-                        <select
-                          className="input"
-                          value={formData.branchOfficeId}
-                          onChange={e => setFormData({...formData, branchOfficeId: e.target.value, pointSaleId: '', cuisId: ''})}
-                          required
-                        >
-                          <option value="">Seleccione...</option>
-                          {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                        </select>
-                      </label>
-                      <label className="field">
-                        <span>Punto de Venta</span>
-                        <select
-                          className="input"
-                          value={formData.pointSaleId}
-                          onChange={e => setFormData({...formData, pointSaleId: e.target.value, cuisId: ''})}
-                          required
-                          disabled={!formData.branchOfficeId}
-                        >
-                          <option value="">Seleccione...</option>
-                          {pointsSale.filter(p => Number(p.branchOfficeId) === Number(formData.branchOfficeId)).map(p => (
-                            <option key={p.id} value={p.id}>{p.pointSaleName} ({p.pointSaleCode})</option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="field">
-                        <span>CUIS</span>
-                        <select
-                          className="input"
-                          value={formData.cuisId}
-                          onChange={e => setFormData({...formData, cuisId: e.target.value})}
-                          required
-                          disabled={!formData.pointSaleId}
-                        >
-                          <option value="">Seleccione...</option>
-                          {cuisList.filter(c => Number(c.pointSaleId) === Number(formData.pointSaleId)).map(c => (
-                            <option key={c.id} value={c.id}>{c.code}</option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                  )}
-                  {tab === 'puntos-venta' && (
-                    <div className="grid grid-2">
-                      <label className="field">
-                        <span>Código Punto Venta</span>
-                        <input type="number" className="input" value={formData.pointSaleCode} onChange={e => setFormData({...formData, pointSaleCode: e.target.value})} required />
-                      </label>
-                      <label className="field">
-                        <span>Nombre</span>
-                        <input className="input" value={formData.pointSaleName} onChange={e => setFormData({...formData, pointSaleName: e.target.value})} required />
-                      </label>
-                      <label className="field">
-                        <span>Tipo</span>
-                        <select className="input" value={formData.pointSaleTypeId} onChange={e => setFormData({...formData, pointSaleTypeId: e.target.value})} required>
-                          {pointSaleTypes.map(t => <option key={t.id} value={t.id}>{t.description} ({t.classifierCode})</option>)}
-                        </select>
-                      </label>
-                      <label className="field">
-                        <span>Sucursal</span>
-                        <select className="input" value={formData.branchOfficeId} onChange={e => setFormData({...formData, branchOfficeId: e.target.value})} required>
-                          {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                        </select>
-                      </label>
-                      <label className="field">
-                        <span>Descripción</span>
-                        <input className="input" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} />
-                      </label>
-                    </div>
-                  )}
-                  {tab === 'token' && (
-                    <div className="grid grid-2">
-                      <label className="field">
-                        <span>Valor del Token</span>
-                        <input className="input" value={formData.tokenValue} onChange={e => setFormData({...formData, tokenValue: e.target.value})} placeholder="TokenApi ..." required />
-                      </label>
-                      <label className="field">
-                        <span>Versión</span>
-                        <input type="number" className="input" value={formData.version} onChange={e => setFormData({...formData, version: e.target.value})} required />
-                      </label>
-                      <label className="field">
-                        <span>Fecha Fin</span>
-                        <input type="date" className="input" value={formData.tokenEndDate} onChange={e => setFormData({...formData, tokenEndDate: e.target.value})} />
-                      </label>
-                    </div>
-                  )}
-                </div>
-                <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancelar</button>
-                  <button type="submit" className="btn btn-primary">{modalMode === 'create' ? 'Crear' : 'Guardar'}</button>
-                </div>
-              </form>
+            )}
+
+            {tab === 'cufd' && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Sucursal">
+                  <select
+                    className={inputClass}
+                    value={formData.branchOfficeId}
+                    onChange={(e) => setFormData({ ...formData, branchOfficeId: e.target.value, pointSaleId: '', cuisId: '' })}
+                    required
+                  >
+                    <option value="">Seleccione...</option>
+                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="Punto de Venta">
+                  <select
+                    className={inputClass}
+                    value={formData.pointSaleId}
+                    onChange={(e) => setFormData({ ...formData, pointSaleId: e.target.value, cuisId: '' })}
+                    required
+                    disabled={!formData.branchOfficeId}
+                  >
+                    <option value="">Seleccione...</option>
+                    {pointsSale.filter((p) => Number(p.branchOfficeId) === Number(formData.branchOfficeId)).map((p) => (
+                      <option key={p.id} value={p.id}>{p.pointSaleName} ({p.pointSaleCode})</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="CUIS">
+                  <select
+                    className={inputClass}
+                    value={formData.cuisId}
+                    onChange={(e) => setFormData({ ...formData, cuisId: e.target.value })}
+                    required
+                    disabled={!formData.pointSaleId}
+                  >
+                    <option value="">Seleccione...</option>
+                    {cuisList.filter((c) => Number(c.pointSaleId) === Number(formData.pointSaleId)).map((c) => (
+                      <option key={c.id} value={c.id}>{c.code}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            )}
+
+            {tab === 'puntos-venta' && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="CÃ³digo Punto Venta">
+                  <input
+                    type="number"
+                    className={inputClass}
+                    value={formData.pointSaleCode}
+                    onChange={(e) => setFormData({ ...formData, pointSaleCode: e.target.value })}
+                    required
+                  />
+                </Field>
+                <Field label="Nombre">
+                  <input
+                    className={inputClass}
+                    value={formData.pointSaleName}
+                    onChange={(e) => setFormData({ ...formData, pointSaleName: e.target.value })}
+                    required
+                  />
+                </Field>
+                <Field label="Tipo">
+                  <select
+                    className={inputClass}
+                    value={formData.pointSaleTypeId}
+                    onChange={(e) => setFormData({ ...formData, pointSaleTypeId: e.target.value })}
+                    required
+                  >
+                    {pointSaleTypes.map((t) => <option key={t.id} value={t.id}>{t.description} ({t.classifierCode})</option>)}
+                  </select>
+                </Field>
+                <Field label="Sucursal">
+                  <select
+                    className={inputClass}
+                    value={formData.branchOfficeId}
+                    onChange={(e) => setFormData({ ...formData, branchOfficeId: e.target.value })}
+                    required
+                  >
+                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="DescripciÃ³n">
+                  <input
+                    className={inputClass}
+                    value={formData.description}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  />
+                </Field>
+              </div>
+            )}
+
+            {tab === 'token' && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Valor del Token">
+                  <input
+                    className={inputClass}
+                    value={formData.tokenValue}
+                    onChange={(e) => setFormData({ ...formData, tokenValue: e.target.value })}
+                    placeholder="TokenApi ..."
+                    required
+                  />
+                </Field>
+                <Field label="VersiÃ³n">
+                  <input
+                    type="number"
+                    className={inputClass}
+                    value={formData.version}
+                    onChange={(e) => setFormData({ ...formData, version: e.target.value })}
+                    required
+                  />
+                </Field>
+                <Field label="Fecha Fin">
+                  <input
+                    type="date"
+                    className={inputClass}
+                    value={formData.tokenEndDate}
+                    onChange={(e) => setFormData({ ...formData, tokenEndDate: e.target.value })}
+                  />
+                </Field>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
+              <Button variant="outline" onClick={() => setShowModal(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit">{modalMode === 'create' ? 'Crear' : 'Guardar'}</Button>
             </div>
-          </div>
-        )}
+          </form>
+        </Modal>
       </div>
-    </div>
+    </ComponentCard>
   );
 }
-
-export default SiatModule;

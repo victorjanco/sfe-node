@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
+import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { valorEnLetras } from '@sfe/core';
 import { useSaleCatalogs } from '../hooks/useSaleCatalogs';
 import { CustomerSearch } from './CustomerSearch';
@@ -9,6 +10,38 @@ import { useAuth } from '../context/AuthContext';
 import { EXCEPTIONS, EXCEPTION_LABELS, InvoiceResult, MinorSaleIndexResponse, MinorSaleItem, Product, ReasonEvent, SaleDetailItem, SaleStorePayload, SignificantEvent, UnitMeasure } from '../types';
 import { factor, formatDateTimeStamp, formatNumber, nowLocalDatetime, roundFormat } from '../utils/format';
 import { DOCUMENT_SECTORS_CODES_TYPE_INVOICES, IDENTITY_DOCUMENT, SECTOR_DOCUMENTS } from '../utils/constants';
+import { Alert, Badge, Button, ComponentCard } from './ui';
+import { cn } from '../utils/cn';
+
+const inputClass =
+  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 shadow-theme-xs transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:disabled:bg-gray-800';
+
+const tableInputClass =
+  'w-24 rounded-md border border-gray-300 bg-white px-2 py-1 text-right text-sm text-gray-800 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:disabled:bg-gray-800';
+
+const labelClass =
+  'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400';
+
+const sectionTitleClass =
+  'text-sm font-semibold text-gray-800 dark:text-white/90';
+
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: React.ReactNode;
+  hint?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <span className={labelClass}>{label}</span>
+      {children}
+      {hint && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{hint}</p>}
+    </div>
+  );
+}
 
 interface SaleFormProps {
   onSuccess?: () => void;
@@ -44,7 +77,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
   const catalogs = useSaleCatalogs();
   const decimals = catalogs.decimals;
   // Sucursal y punto de venta elegidos en el login: el backend los toma del
-  // JWT, así que el formulario solo los muestra y los envía como respaldo.
+  // JWT, asÃ­ que el formulario solo los muestra y los envÃ­a como respaldo.
   const { branchOfficeId: sessionBranchOfficeId, pointSaleId: sessionPointSaleId } = useAuth();
 
   const [activityId, setActivityId] = useState<number>(0);
@@ -79,7 +112,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
   const [details, setDetails] = useState<SaleDetailItem[]>([]);
   const [draft, setDraft] = useState<DraftProduct>(emptyDraft);
 
-  // Ventas menores del día (factura 99003): se cargan desde la tabla `sale`.
+  // Ventas menores del dÃ­a (factura 99003): se cargan desde la tabla `sale`.
   const [minorSales, setMinorSales] = useState<MinorSaleItem[]>([]);
   const [minorSaleIds, setMinorSaleIds] = useState<number[]>([]);
   const [minorLoading, setMinorLoading] = useState(false);
@@ -132,7 +165,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
 
   const activity = catalogs.activities.find((a) => a.id === activityId) ?? catalogs.activities[0];
 
-  // El SIAT solo permite fecha de emisión retroactiva en las facturas de
+  // El SIAT solo permite fecha de emisiÃ³n retroactiva en las facturas de
   // contingencia (motivos 5, 6 y 7). Laravel: show_label_contingency().
   const activeReasonCode =
     catalogs.activeSignificantEvent?.reasonEvent?.classifierCode ??
@@ -143,7 +176,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
 
   /**
    * Carga las ventas pendientes con total < 5 Bs y las vuelca en el detalle de
-   * la factura (99003). Laravel: `getMinorSaleDayDetail` → `addMinorSaleDayDetail`.
+   * la factura (99003). Laravel: `getMinorSaleDayDetail` â†’ `addMinorSaleDayDetail`.
    */
   async function loadMinorSales(): Promise<void> {
     setMinorLoading(true);
@@ -188,12 +221,12 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
         ),
       );
 
-      // Alinear la actividad económica con la primera venta agrupada.
+      // Alinear la actividad econÃ³mica con la primera venta agrupada.
       const detailActivityCode = data.items[0]?.saleDetails[0]?.activityCode;
       const activityMatch = catalogs.activities.find((a) => a.caebCode === detailActivityCode);
       if (activityMatch) setActivityId(activityMatch.id);
 
-      // Venta menor: por defecto efectivo (Laravel permite elegir el método).
+      // Venta menor: por defecto efectivo (Laravel permite elegir el mÃ©todo).
       setCheckEfectivo(true);
       setCheckTarjeta(false);
       setCheckGiftCard(false);
@@ -293,7 +326,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
     setCheckOtros(false);
   }
   function toggleOtros(): void {
-    // "OTROS" elige un método concreto del catálogo y no se combina.
+    // "OTROS" elige un mÃ©todo concreto del catÃ¡logo y no se combina.
     if (!checkOtros) {
       setCheckEfectivo(false);
       setCheckTarjeta(false);
@@ -356,7 +389,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
     setError(null);
     if (isMinorSales) {
       if (minorSaleIds.length === 0) {
-        setError('No hay ventas menores del día pendientes de facturar');
+        setError('No hay ventas menores del dÃ­a pendientes de facturar');
         return;
       }
     } else if (details.length === 0) {
@@ -376,7 +409,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
       return;
     }
     if (!activity) {
-      setError('Seleccione una actividad económica');
+      setError('Seleccione una actividad econÃ³mica');
       return;
     }
 
@@ -391,10 +424,10 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
         });
         if (!check.valido) {
           const continuar = window.confirm(
-            `El NIT ${nitCustomer.trim()} no es válido ante el SIAT.\n\n${check.mensaje ?? ''}\n\n¿Desea continuar la factura con la excepción "${EXCEPTION_LABELS[EXCEPTIONS.FOREING]}" (código 1)?`,
+            `El NIT ${nitCustomer.trim()} no es vÃ¡lido ante el SIAT.\n\n${check.mensaje ?? ''}\n\nÂ¿Desea continuar la factura con la excepciÃ³n "${EXCEPTION_LABELS[EXCEPTIONS.FOREING]}" (cÃ³digo 1)?`,
           );
           if (!continuar) {
-            setError(`El NIT ${nitCustomer.trim()} no es válido ante el SIAT. Factura no emitida.`);
+            setError(`El NIT ${nitCustomer.trim()} no es vÃ¡lido ante el SIAT. Factura no emitida.`);
             return;
           }
           finalException = EXCEPTIONS.FOREING;
@@ -473,117 +506,133 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
   }
 
   if (catalogs.loading) {
-    return <div className="card p-4 text-center">Cargando catálogos…</div>;
+    return (
+      <ComponentCard title="Registrar Venta â€” Factura Compra Venta">
+        <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+          Cargando catÃ¡logosâ€¦
+        </div>
+      </ComponentCard>
+    );
   }
   if (catalogs.error) {
     return (
-      <div className="card p-4">
-        <p className="error-text">{catalogs.error}</p>
-        <button className="btn" onClick={() => void catalogs.reload()}>
-          Reintentar
-        </button>
-      </div>
+      <ComponentCard title="Registrar Venta â€” Factura Compra Venta">
+        <div className="space-y-4">
+          <Alert variant="error" message={catalogs.error} />
+          <Button
+            variant="outline"
+            size="sm"
+            startIcon={<RefreshCw className="h-4 w-4" />}
+            onClick={() => void catalogs.reload()}
+          >
+            Reintentar
+          </Button>
+        </div>
+      </ComponentCard>
     );
   }
 
   const showCustomer = exception === EXCEPTIONS.NONE || exception === EXCEPTIONS.FOREING;
+  const checkPill = (active: boolean) =>
+    cn(
+      'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
+      active
+        ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+        : 'border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300',
+    );
 
   return (
-    <div className="card">
-      <div className="card-header">
-        <h3>Registrar Venta — Factura Compra Venta</h3>
-        <div className="money-badge">{money}</div>
-      </div>
-      <div className="card-body">
-        <div className="grid grid-2">
-          <label className="field">
-            <span>Actividad económica (SIAT)</span>
-            <select
-              className="input"
-              value={activityId}
-              onChange={(e) => setActivityId(Number(e.target.value))}
-            >
-              {catalogs.activities.length === 0 && <option value={0}>Sin actividades activas</option>}
-              {catalogs.activities.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.description}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Sucursal {sessionBranchOfficeId ? '(sesión)' : ''}</span>
-            <select
-              className="input"
-              value={branchOfficeId}
-              onChange={(e) => setBranchOfficeId(Number(e.target.value))}
-              disabled={!!sessionBranchOfficeId}
-            >
-              {catalogs.branchOffices.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+    <ComponentCard
+      title="Registrar Venta â€” Factura Compra Venta"
+      headerRight={<Badge color="primary" size="md">{money}</Badge>}
+    >
+      <div className="space-y-6">
+        <section className="space-y-4">
+          <h4 className={sectionTitleClass}>Datos de la factura</h4>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Actividad econÃ³mica (SIAT)">
+              <select
+                className={inputClass}
+                value={activityId}
+                onChange={(e) => setActivityId(Number(e.target.value))}
+              >
+                {catalogs.activities.length === 0 && <option value={0}>Sin actividades activas</option>}
+                {catalogs.activities.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.description}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={`Sucursal ${sessionBranchOfficeId ? '(sesiÃ³n)' : ''}`}>
+              <select
+                className={inputClass}
+                value={branchOfficeId}
+                onChange={(e) => setBranchOfficeId(Number(e.target.value))}
+                disabled={!!sessionBranchOfficeId}
+              >
+                {catalogs.branchOffices.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
 
-        <div className="grid grid-4">
-          <label className="field">
-            <span>Tipo documento (SIAT)</span>
-            <select
-              className="input"
-              value={identityDocumentTypeId}
-              onChange={(e) => setIdentityDocumentTypeId(Number(e.target.value))}
-            >
-              {catalogs.identityDocumentTypes.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.description}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Tipo de factura (SIAT)</span>
-            <select
-              className="input"
-              value={typeInvoiceDocumentId}
-              onChange={(e) => setTypeInvoiceDocumentId(Number(e.target.value))}
-            >
-              {catalogs.typeInvoiceDocuments.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.description}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Documento sector (SIAT)</span>
-            <select
-              className="input"
-              value={sectorDocumentId}
-              onChange={(e) => setSectorDocumentId(Number(e.target.value))}
-            >
-              {catalogs.sectorDocuments.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.description}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Tipo documento (SIAT)">
+              <select
+                className={inputClass}
+                value={identityDocumentTypeId}
+                onChange={(e) => setIdentityDocumentTypeId(Number(e.target.value))}
+              >
+                {catalogs.identityDocumentTypes.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.description}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Tipo de factura (SIAT)">
+              <select
+                className={inputClass}
+                value={typeInvoiceDocumentId}
+                onChange={(e) => setTypeInvoiceDocumentId(Number(e.target.value))}
+              >
+                {catalogs.typeInvoiceDocuments.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.description}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Documento sector (SIAT)">
+              <select
+                className={inputClass}
+                value={sectorDocumentId}
+                onChange={(e) => setSectorDocumentId(Number(e.target.value))}
+              >
+                {catalogs.sectorDocuments.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.description}
+                  </option>
+                ))}
+              </select>
+            </Field>
             {catalogs.activeSignificantEvent ? (
-              <label className="field">
-                <span>Evento significativo activo (SIAT)</span>
-                <div className="input" style={{ backgroundColor: '#fff3cd', borderColor: '#ffc107' }}>
-                  EVENTO #{catalogs.activeSignificantEvent.number} — {catalogs.activeSignificantEvent.reasonEvent?.description ?? catalogs.activeSignificantEvent.reasonEventCode}
+              <Field label="Evento significativo activo (SIAT)">
+                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+                  EVENTO #{catalogs.activeSignificantEvent.number} â€”{' '}
+                  {catalogs.activeSignificantEvent.reasonEvent?.description ??
+                    catalogs.activeSignificantEvent.reasonEventCode}
                 </div>
-              </label>
+              </Field>
             ) : (
               <>
-                <label className="field">
-                  <span>Motivo evento (SIAT)</span>
+                <Field label="Motivo evento (SIAT)">
                   <select
-                    className="input"
+                    className={inputClass}
                     value={reasonEventId}
                     onChange={(e) => setReasonEventId(Number(e.target.value))}
                   >
@@ -594,11 +643,10 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                       </option>
                     ))}
                   </select>
-                </label>
-                <label className="field">
-                  <span>Evento significativo (SIAT)</span>
+                </Field>
+                <Field label="Evento significativo (SIAT)">
                   <select
-                    className="input"
+                    className={inputClass}
                     value={significantEventId}
                     onChange={(e) => setSignificantEventId(Number(e.target.value))}
                   >
@@ -609,41 +657,46 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                       </option>
                     ))}
                   </select>
-                </label>
+                </Field>
               </>
             )}
-          <label className="field">
-            <span>Fecha de emisión (contingencia)</span>
-            <input
-              className="input"
-              type="datetime-local"
-              value={canBackdateInvoice ? saleDate : nowLocalDatetime()}
-              max={nowLocalDatetime()}
-              disabled={!canBackdateInvoice}
-              onChange={(e) => setSaleDate(e.target.value)}
-            />
-            <small style={{ color: '#6c757d' }}>
-              {canBackdateInvoice
-                ? 'Evento de contingencia: puede registrar la fecha real de la venta.'
-                : 'Se usa la fecha y hora actual.'}
-            </small>
-          </label>
-          <label className="field">
-            <span>Moneda</span>
-            <select className="input" value={money} onChange={(e) => setMoney(e.target.value)}>
-              <option value="Bs">Bolivianos (Bs)</option>
-              <option value="Sus">Dólares (Sus)</option>
-            </select>
-          </label>
-        </div>
+          </div>
 
-        <div className="field">
-          <span>Tipo de excepción</span>
-          <div className="checkbox-row">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field
+              label="Fecha de emisiÃ³n (contingencia)"
+              hint={
+                canBackdateInvoice
+                  ? 'Evento de contingencia: puede registrar la fecha real de la venta.'
+                  : 'Se usa la fecha y hora actual.'
+              }
+            >
+              <input
+                className={inputClass}
+                type="datetime-local"
+                value={canBackdateInvoice ? saleDate : nowLocalDatetime()}
+                max={nowLocalDatetime()}
+                disabled={!canBackdateInvoice}
+                onChange={(e) => setSaleDate(e.target.value)}
+              />
+            </Field>
+            <Field label="Moneda">
+              <select className={inputClass} value={money} onChange={(e) => setMoney(e.target.value)}>
+                <option value="Bs">Bolivianos (Bs)</option>
+                <option value="Sus">DÃ³lares (Sus)</option>
+              </select>
+            </Field>
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h4 className={sectionTitleClass}>Tipo de excepciÃ³n</h4>
+          <div className="flex flex-wrap gap-2">
             {Object.values(EXCEPTIONS).map((code) => (
-              <label key={code} className={`checkbox ${exception === code ? 'checked' : ''}`}>
+              <label key={code} className={checkPill(exception === code)}>
                 <input
                   type="checkbox"
+                  className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
                   checked={exception === code}
                   onChange={() => selectException(code)}
                 />
@@ -651,20 +704,20 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
               </label>
             ))}
           </div>
-        </div>
+        </section>
 
         {isMinorSales && (
-          <div className="minor-sales-box">
-            <div className="minor-sales-head">
-              <div>
+          <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-sm text-gray-700 dark:text-gray-300">
                 <strong>Ventas menores pendientes (total &lt; 5 Bs)</strong>{' '}
                 {minorLoading ? (
-                  <span>Cargando…</span>
+                  <span>Cargandoâ€¦</span>
                 ) : minorError ? (
-                  <span className="error-text">{minorError}</span>
+                  <span className="text-red-600 dark:text-red-400">{minorError}</span>
                 ) : (
                   <span>
-                    — {minorSales.length} venta(s),{' '}
+                    â€” {minorSales.length} venta(s),{' '}
                     {formatNumber(
                       minorSales.reduce((acc, s) => acc + factor(s.total), 0),
                       decimals.total,
@@ -673,311 +726,359 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
+              <Button
+                variant="outline"
+                size="sm"
+                startIcon={<RefreshCw className="h-4 w-4" />}
                 onClick={() => void loadMinorSales()}
                 disabled={minorLoading}
               >
                 Recargar
-              </button>
+              </Button>
             </div>
 
             {!minorLoading && !minorError && minorSales.length === 0 && (
-              <div className="notice">
+              <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
                 No hay ventas pendientes con total menor a 5 Bs.
-              </div>
+              </p>
             )}
 
             {minorSales.length > 0 && (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
+              <div className="mt-3 overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+                  <thead className="bg-white/60 dark:bg-white/[0.03]">
                     <tr>
-                      <th>Venta</th>
-                      <th>Tipo</th>
-                      <th>Fecha</th>
-                      <th>Cliente</th>
-                      <th>Detalles</th>
-                      <th className="text-right">Total</th>
+                      {['Venta', 'Tipo', 'Fecha', 'Cliente', 'Detalles', 'Total'].map((h) => (
+                        <th
+                          key={h}
+                          className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+                        >
+                          {h}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                     {minorSales.map((s) => (
                       <tr key={s.id}>
-                        <td>#{s.saleNum}</td>
-                        <td>{s.saleType}</td>
-                        <td>{formatDateTimeStamp(s.saleDate)}</td>
-                        <td>{s.customer?.invoiceName ?? s.customer?.nit ?? '—'}</td>
-                        <td>{s.saleDetails.length}</td>
-                        <td className="text-right">{formatNumber(s.total, decimals.total)}</td>
+                        <td className="px-3 py-2 text-gray-700 dark:text-gray-300">#{s.saleNum}</td>
+                        <td className="px-3 py-2 text-gray-700 dark:text-gray-300">{s.saleType}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-gray-700 dark:text-gray-300">
+                          {formatDateTimeStamp(s.saleDate)}
+                        </td>
+                        <td className="px-3 py-2 text-gray-700 dark:text-gray-300">
+                          {s.customer?.invoiceName ?? s.customer?.nit ?? 'â€”'}
+                        </td>
+                        <td className="px-3 py-2 text-gray-700 dark:text-gray-300">{s.saleDetails.length}</td>
+                        <td className="px-3 py-2 text-right text-gray-700 dark:text-gray-300">
+                          {formatNumber(s.total, decimals.total)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
-          </div>
+          </section>
         )}
 
-        {showCustomer && (
-          <div className="grid grid-2 customer-box">
-            <div className="field">
-              <span>Cliente</span>
-              <CustomerSearch
-                onSelect={(c) => {
-                  setCustomerId(c.id);
-                  setNitCustomer(c.nit);
-                  setNameCustomer(c.invoiceName || c.name || '');
-                  setComplement(c.complement ?? '');
-                  setEmailCustomer(c.email ?? '');
-                  if (c.identityDocumentTypeId) setIdentityDocumentTypeId(c.identityDocumentTypeId);
-                }}
-              />
-            </div>
-            <div className="grid grid-2">
-              <label className="field">
-                <span>NIT</span>
-                <input
-                  className="input"
-                  value={nitCustomer}
-                  onChange={(e) => setNitCustomer(e.target.value)}
-                  placeholder="NIT del cliente"
+        {showCustomer ? (
+          <section className="space-y-4">
+            <h4 className={sectionTitleClass}>Cliente</h4>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <Field label="Buscar cliente">
+                <CustomerSearch
+                  onSelect={(c) => {
+                    setCustomerId(c.id);
+                    setNitCustomer(c.nit);
+                    setNameCustomer(c.invoiceName || c.name || '');
+                    setComplement(c.complement ?? '');
+                    setEmailCustomer(c.email ?? '');
+                    if (c.identityDocumentTypeId) setIdentityDocumentTypeId(c.identityDocumentTypeId);
+                  }}
                 />
-              </label>
-              <label className="field">
-                <span>Nombre / Razón social</span>
-                <input
-                  className="input"
-                  value={nameCustomer}
-                  onChange={(e) => setNameCustomer(e.target.value)}
-                  placeholder="Nombre del cliente"
-                />
-              </label>
-              <label className="field">
-                <span>Complemento</span>
-                <input className="input" value={complement} onChange={(e) => setComplement(e.target.value)} />
-              </label>
-              <label className="field">
-                <span>Correo</span>
-                <input className="input" value={emailCustomer} onChange={(e) => setEmailCustomer(e.target.value)} />
-              </label>
+              </Field>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="NIT">
+                  <input
+                    className={inputClass}
+                    value={nitCustomer}
+                    onChange={(e) => setNitCustomer(e.target.value)}
+                    placeholder="NIT del cliente"
+                  />
+                </Field>
+                <Field label="Nombre / RazÃ³n social">
+                  <input
+                    className={inputClass}
+                    value={nameCustomer}
+                    onChange={(e) => setNameCustomer(e.target.value)}
+                    placeholder="Nombre del cliente"
+                  />
+                </Field>
+                <Field label="Complemento">
+                  <input className={inputClass} value={complement} onChange={(e) => setComplement(e.target.value)} />
+                </Field>
+                <Field label="Correo">
+                  <input className={inputClass} value={emailCustomer} onChange={(e) => setEmailCustomer(e.target.value)} />
+                </Field>
+              </div>
             </div>
-          </div>
+          </section>
+        ) : (
+          <Alert
+            variant="info"
+            message={`Venta sin cliente (excepciÃ³n SIAT: ${EXCEPTION_LABELS[exception]}).`}
+          />
         )}
 
-        {!showCustomer && (
-          <div className="notice">Venta sin cliente (excepción SIAT: {EXCEPTION_LABELS[exception]}).</div>
-        )}
+        <section className="space-y-3">
+          <h4 className={sectionTitleClass}>Detalle de venta</h4>
+          {isMinorSales && details.length > 0 && (
+            <Alert
+              variant="info"
+              message={`Detalles cargados automÃ¡ticamente desde ${minorSales.length} venta(s) menor(es) pendiente(s). No se editan aquÃ­ porque la factura se genera con los datos registrados en la venta.`}
+            />
+          )}
+          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+            <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+              <thead className="bg-gray-50 dark:bg-white/[0.03]">
+                <tr>
+                  {['OpciÃ³n', 'CÃ³digo / DescripciÃ³n', 'Cantidad', 'U. Medida', 'Precio Unitario', 'Desc. Producto', 'Subtotal'].map((h) => (
+                    <th
+                      key={h}
+                      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+                    >
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
+                {details.map((d, i) => (
+                  <tr key={i}>
+                    <td className="px-3 py-2">
+                      {d.locked ? (
+                        <Badge color="neutral" size="sm">
+                          Venta #{minorSaleNumById.get(d.minor_sale_id ?? 0) ?? 'â€”'}
+                        </Badge>
+                      ) : (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          startIcon={<Trash2 className="h-3.5 w-3.5" />}
+                          onClick={() => removeDetail(i)}
+                        >
+                          Eliminar
+                        </Button>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {d.product_code && (
+                          <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-600 dark:bg-white/10 dark:text-gray-300">
+                            {d.product_code}
+                          </span>
+                        )}
+                        <span className="text-gray-800 dark:text-gray-200">{d.product_name}</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        className={tableInputClass}
+                        min={0}
+                        step="0.01"
+                        value={d.amount}
+                        disabled={d.locked}
+                        onChange={(e) => updateDetail(i, { amount: factor(e.target.value) })}
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-gray-700 dark:text-gray-300">
+                      {typeof d.unit_measure === 'object' && d.unit_measure
+                        ? d.unit_measure.description
+                        : d.unit_measure || 'â€”'}
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        className={tableInputClass}
+                        min={0}
+                        step="0.01"
+                        value={d.selling_price}
+                        disabled={d.locked}
+                        onChange={(e) => updateDetail(i, { selling_price: factor(e.target.value) })}
+                      />
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        className={tableInputClass}
+                        min={0}
+                        step="0.01"
+                        value={d.discount}
+                        disabled={d.locked}
+                        onChange={(e) => updateDetail(i, { discount: factor(e.target.value) })}
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white">
+                      {formatNumber(d.subtotal, decimals.price)}
+                    </td>
+                  </tr>
+                ))}
 
-        <h4 className="section-title">DETALLE DE VENTA</h4>
-        {isMinorSales && details.length > 0 && (
-          <div className="notice" style={{ marginBottom: 8 }}>
-            Detalles cargados automáticamente desde {minorSales.length} venta(s) menor(es)
-            pendiente(s). No se editan aquí porque la factura se genera con los datos
-            registrados en la venta.
-          </div>
-        )}
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Opción</th>
-                <th>Código / Descripción</th>
-                <th>Cantidad</th>
-                <th>U. Medida</th>
-                <th>Precio Unitario</th>
-                <th>Desc. Producto</th>
-                <th>Subtotal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {details.map((d, i) => (
-                <tr key={i}>
-                  <td>
-                    {d.locked ? (
-                      <span className="badge" title="Detalle de una venta menor">
-                        Venta #{minorSaleNumById.get(d.minor_sale_id ?? 0) ?? '—'}
-                      </span>
+                {!isMinorSales && (
+                  <tr className="bg-gray-50/60 dark:bg-white/[0.02]">
+                    <td className="px-3 py-2">
+                      <Button
+                        variant="success"
+                        size="sm"
+                        startIcon={<Plus className="h-3.5 w-3.5" />}
+                        onClick={addDetail}
+                      >
+                        Agregar
+                      </Button>
+                    </td>
+                    <td className="px-3 py-2">
+                      <ProductSearch onSelect={selectProduct} />
+                      <input
+                        type="text"
+                        className={`${inputClass} mt-1`}
+                        value={draft.description}
+                        onChange={(e) => setDraft({ ...draft, description: e.target.value, product_name: e.target.value })}
+                        placeholder="DescripciÃ³n"
+                      />
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        className={tableInputClass}
+                        min={0}
+                        step="0.01"
+                        value={draft.amount}
+                        onChange={(e) => setDraft({ ...draft, amount: factor(e.target.value) })}
+                        onBlur={recalcDraft}
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-gray-700 dark:text-gray-300">
+                      {typeof draft.unit_measure === 'object' && draft.unit_measure
+                        ? draft.unit_measure.description
+                        : draft.unit_measure || 'â€”'}
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        className={tableInputClass}
+                        min={0}
+                        step="0.01"
+                        value={draft.selling_price}
+                        onChange={(e) => setDraft({ ...draft, selling_price: factor(e.target.value) })}
+                        onBlur={recalcDraft}
+                      />
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        className={tableInputClass}
+                        min={0}
+                        step="0.01"
+                        value={draft.discount}
+                        onChange={(e) => setDraft({ ...draft, discount: factor(e.target.value) })}
+                        onBlur={recalcDraft}
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white">
+                      {formatNumber(draft.subtotal, decimals.price)}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              <tfoot className="bg-gray-50/60 dark:bg-white/[0.02]">
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
+                    Sub Total ({money})
+                  </td>
+                  <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white">
+                    {formatNumber(subtotal, decimals.total)}
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
+                    Descuento ({money})
+                  </td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="number"
+                      className={tableInputClass}
+                      min={0}
+                      step="0.01"
+                      value={discount}
+                      disabled={isMinorSales}
+                      onChange={(e) => setDiscount(factor(e.target.value))}
+                    />
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
+                    Total ({money})
+                  </td>
+                  <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white">
+                    {formatNumber(total, decimals.total)}
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
+                    Monto Gift Card ({money})
+                  </td>
+                  <td className="px-3 py-2 text-right text-gray-900 dark:text-white">
+                    {checkGiftCard ? (
+                      <input
+                        type="number"
+                        className={tableInputClass}
+                        min={0}
+                        step="0.01"
+                        value={giftCardAmount}
+                        onChange={(e) => setGiftCardAmount(factor(e.target.value))}
+                      />
                     ) : (
-                      <button className="btn btn-danger btn-sm" onClick={() => removeDetail(i)}>
-                        Eliminar
-                      </button>
+                      formatNumber(0, decimals.total)
                     )}
                   </td>
-                  <td>
-                    <div className="code-line">
-                      {d.product_code && <span className="code">{d.product_code}</span>}
-                      <span>{d.product_name}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      className="input input-sm text-right"
-                      min={0}
-                      step="0.01"
-                      value={d.amount}
-                      disabled={d.locked}
-                      onChange={(e) => updateDetail(i, { amount: factor(e.target.value) })}
-                    />
-                  </td>
-                  <td>{typeof d.unit_measure === 'object' && d.unit_measure ? d.unit_measure.description : d.unit_measure || '—'}</td>
-                  <td>
-                    <input
-                      type="number"
-                      className="input input-sm text-right"
-                      min={0}
-                      step="0.01"
-                      value={d.selling_price}
-                      disabled={d.locked}
-                      onChange={(e) => updateDetail(i, { selling_price: factor(e.target.value) })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      className="input input-sm text-right"
-                      min={0}
-                      step="0.01"
-                      value={d.discount}
-                      disabled={d.locked}
-                      onChange={(e) => updateDetail(i, { discount: factor(e.target.value) })}
-                    />
-                  </td>
-                  <td className="text-right">{formatNumber(d.subtotal, decimals.price)}</td>
                 </tr>
-              ))}
-              {!isMinorSales && (
-              <tr className="draft-row">
-                <td>
-                  <button className="btn btn-success btn-sm" onClick={addDetail}>
-                    Agregar
-                  </button>
-                </td>
-                <td>
-                  <ProductSearch onSelect={selectProduct} />
-                  <input
-                    type="text"
-                    className="input input-sm mt-1"
-                    value={draft.description}
-                    onChange={(e) => setDraft({ ...draft, description: e.target.value, product_name: e.target.value })}
-                    placeholder="Descripción"
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    className="input input-sm text-right"
-                    min={0}
-                    step="0.01"
-                    value={draft.amount}
-                    onChange={(e) => setDraft({ ...draft, amount: factor(e.target.value) })}
-                    onBlur={recalcDraft}
-                  />
-                </td>
-                <td>{typeof draft.unit_measure === 'object' && draft.unit_measure ? draft.unit_measure.description : draft.unit_measure || '—'}</td>
-                <td>
-                  <input
-                    type="number"
-                    className="input input-sm text-right"
-                    min={0}
-                    step="0.01"
-                    value={draft.selling_price}
-                    onChange={(e) => setDraft({ ...draft, selling_price: factor(e.target.value) })}
-                    onBlur={recalcDraft}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    className="input input-sm text-right"
-                    min={0}
-                    step="0.01"
-                    value={draft.discount}
-                    onChange={(e) => setDraft({ ...draft, discount: factor(e.target.value) })}
-                    onBlur={recalcDraft}
-                  />
-                </td>
-                <td className="text-right">{formatNumber(draft.subtotal, decimals.price)}</td>
-              </tr>
-              )}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={6} className="text-right">
-                  <strong>Sub Total ({money})</strong>
-                </td>
-                <td className="text-right">{formatNumber(subtotal, decimals.total)}</td>
-              </tr>
-              <tr>
-                <td colSpan={6} className="text-right">
-                  <strong>Descuento ({money})</strong>
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    className="input input-sm text-right"
-                    min={0}
-                    step="0.01"
-                    value={discount}
-                    disabled={isMinorSales}
-                    onChange={(e) => setDiscount(factor(e.target.value))}
-                  />
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={6} className="text-right">
-                  <strong>Total ({money})</strong>
-                </td>
-                <td className="text-right">{formatNumber(total, decimals.total)}</td>
-              </tr>
-              <tr>
-                <td colSpan={6} className="text-right">
-                  <strong>Monto Gift Card ({money})</strong>
-                </td>
-                <td className="text-right">
-                  {checkGiftCard ? (
-                    <input
-                      type="number"
-                      className="input input-sm text-right"
-                      min={0}
-                      step="0.01"
-                      value={giftCardAmount}
-                      onChange={(e) => setGiftCardAmount(factor(e.target.value))}
-                    />
-                  ) : (
-                    formatNumber(0, decimals.total)
-                  )}
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={6} className="text-right">
-                  <strong>Monto a Pagar ({money})</strong>
-                </td>
-                <td className="text-right">{formatNumber(totalToPay, decimals.total)}</td>
-              </tr>
-              <tr>
-                <td colSpan={6} className="text-right">
-                  <strong>Importe Base Crédito Fiscal (Bs)</strong>
-                </td>
-                <td className="text-right">{formatNumber(taxCreditBase, decimals.total)}</td>
-              </tr>
-              <tr>
-                <td colSpan={6} className="text-right">
-                  <strong>Total en letras</strong>
-                </td>
-                <td className="text-right literal">{totalLiteral}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
+                    Monto a Pagar ({money})
+                  </td>
+                  <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white">
+                    {formatNumber(totalToPay, decimals.total)}
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
+                    Importe Base CrÃ©dito Fiscal (Bs)
+                  </td>
+                  <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white">
+                    {formatNumber(taxCreditBase, decimals.total)}
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
+                    Total en letras
+                  </td>
+                  <td className="px-3 py-2 text-right text-xs font-medium text-gray-700 dark:text-gray-300">
+                    {totalLiteral}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
 
-        <h4 className="section-title">Inventario</h4>
-        <div className="checkbox-row">
-          <label className={`checkbox ${!isMinorSales && withdrawInventory ? 'checked' : ''}`}>
+        <section className="space-y-3">
+          <h4 className={sectionTitleClass}>Inventario</h4>
+          <label className={checkPill(!isMinorSales && withdrawInventory)}>
             <input
               type="checkbox"
+              className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
               checked={!isMinorSales && withdrawInventory}
               disabled={isMinorSales}
               onChange={() => setWithdrawInventory((v) => !v)}
@@ -986,59 +1087,85 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
               ? 'Sin descuento de inventario (las ventas menores ya lo descontaron)'
               : 'Descontar inventario (1: descuento de inventario / 0: sin descuento)'}
           </label>
-        </div>
+        </section>
 
-        <h4 className="section-title">Métodos de Pago</h4>
-        <div className="grid grid-4 payment-row">
-          <label className={`checkbox ${checkEfectivo ? 'checked' : ''}`}>
-            <input type="checkbox" checked={checkEfectivo} onChange={toggleEfectivo} /> EFECTIVO
-          </label>
-          <label className={`checkbox ${checkTarjeta ? 'checked' : ''}`}>
-            <input type="checkbox" checked={checkTarjeta} onChange={toggleTarjeta} /> TARJETA
-            {checkTarjeta && (
+        <section className="space-y-3">
+          <h4 className={sectionTitleClass}>MÃ©todos de Pago</h4>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <label className={checkPill(checkEfectivo)}>
               <input
-                type="text"
-                className="input input-sm"
-                value={cardNumber}
-                onChange={(e) => setCardNumber(e.target.value)}
-                placeholder="Número de tarjeta"
-                maxLength={19}
+                type="checkbox"
+                className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                checked={checkEfectivo}
+                onChange={toggleEfectivo}
               />
-            )}
-          </label>
-          <label className={`checkbox ${checkGiftCard ? 'checked' : ''}`}>
-            <input type="checkbox" checked={checkGiftCard} onChange={toggleGiftCard} /> GIFT CARD
-          </label>
-          <label className={`checkbox ${checkOtros ? 'checked' : ''}`}>
-            <input type="checkbox" checked={checkOtros} onChange={toggleOtros} /> OTROS
-            {checkOtros && (
-              <select
-                className="input input-sm"
-                value={paymentMethodTypeId}
-                onChange={(e) => setPaymentMethodTypeId(Number(e.target.value))}
-              >
-                <option value={0}>Seleccionar método</option>
-                {catalogs.paymentMethodTypes.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.description}
-                  </option>
-                ))}
-              </select>
-            )}
-          </label>
-        </div>
+              EFECTIVO
+            </label>
+            <label className={`${checkPill(checkTarjeta)} flex-wrap`}>
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                checked={checkTarjeta}
+                onChange={toggleTarjeta}
+              />
+              <span>TARJETA</span>
+              {checkTarjeta && (
+                <input
+                  type="text"
+                  className={`${inputClass} mt-1 w-full`}
+                  value={cardNumber}
+                  onChange={(e) => setCardNumber(e.target.value)}
+                  placeholder="NÃºmero de tarjeta"
+                  maxLength={19}
+                />
+              )}
+            </label>
+            <label className={checkPill(checkGiftCard)}>
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                checked={checkGiftCard}
+                onChange={toggleGiftCard}
+              />
+              GIFT CARD
+            </label>
+            <label className={`${checkPill(checkOtros)} flex-wrap`}>
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                checked={checkOtros}
+                onChange={toggleOtros}
+              />
+              <span>OTROS</span>
+              {checkOtros && (
+                <select
+                  className={`${inputClass} mt-1 w-full`}
+                  value={paymentMethodTypeId}
+                  onChange={(e) => setPaymentMethodTypeId(Number(e.target.value))}
+                >
+                  <option value={0}>Seleccionar mÃ©todo</option>
+                  {catalogs.paymentMethodTypes.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.description}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+          </div>
+        </section>
 
-        {error && <p className="error-text">{error}</p>}
+        {error && <Alert variant="error" message={error} onClose={() => setError(null)} />}
 
-        <div className="actions">
-          <button className="btn btn-primary" onClick={() => void submit()} disabled={submitting}>
-            {submitting ? 'Facturando…' : 'Facturar'}
-          </button>
-          <button className="btn btn-secondary" onClick={resetForm} disabled={submitting}>
+        <div className="flex flex-wrap justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
+          <Button variant="outline" onClick={resetForm} disabled={submitting}>
             Cancelar
-          </button>
+          </Button>
+          <Button onClick={() => void submit()} disabled={submitting}>
+            {submitting ? 'Facturandoâ€¦' : 'Facturar'}
+          </Button>
         </div>
       </div>
-    </div>
+    </ComponentCard>
   );
 }

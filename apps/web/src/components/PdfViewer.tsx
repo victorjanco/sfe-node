@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Printer } from 'lucide-react';
+import { Alert, Button, Modal } from './ui';
 
 interface Props {
   id: number;
@@ -54,52 +56,51 @@ export function PdfViewer({ id, kind = 'factura', onClose }: Props): JSX.Element
   }, [id, kind, printType]);
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal pdf-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h4>{kind === 'nota' ? 'Nota de Venta' : 'Factura'} #{id}</h4>
-          <label className="pdf-type-select">
-            Formato:{' '}
-            <select value={printType} onChange={(e) => setPrintType(e.target.value as 'rollo' | 'carta')}>
+    <Modal
+      isOpen
+      onClose={onClose}
+      title={`${kind === 'nota' ? 'Nota de Venta' : 'Factura'} #${id}`}
+      className="max-w-5xl"
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+            Formato:
+            <select
+              className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-800 shadow-theme-xs transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+              value={printType}
+              onChange={(e) => setPrintType(e.target.value as 'rollo' | 'carta')}
+            >
               <option value="rollo">Rollo (ticket)</option>
               <option value="carta">Carta (A4)</option>
             </select>
           </label>
-          <button className="btn-close" onClick={onClose} aria-label="Cerrar">
-            ×
-          </button>
-        </div>
-        <div className="modal-body pdf-body">
-          {loading && <div className="text-center">Generando PDF…</div>}
-          {error && (
-            <div>
-              <p className="error-text">{error}</p>
-              <button className="btn" onClick={() => setUrl(null)}>
-                Cerrar
-              </button>
-            </div>
-          )}
-          {url && (
-            <iframe
-              ref={iframeRef}
-              src={url}
-              title="Vista previa"
-              className="pdf-iframe"
-            />
-          )}
-        </div>
-        <div className="modal-actions">
-          <button className="btn btn-secondary" onClick={onClose}>
-            Cerrar
-          </button>
-          <button
-            className="btn btn-primary"
+          <Button
+            variant="outline"
+            size="sm"
+            startIcon={<Printer className="h-4 w-4" />}
             onClick={() => iframeRef.current?.contentWindow?.print()}
+            disabled={!url}
           >
             Imprimir
-          </button>
+          </Button>
         </div>
+
+        {loading && (
+          <div className="py-16 text-center text-sm text-gray-500 dark:text-gray-400">
+            Generando PDF…
+          </div>
+        )}
+        {error && <Alert variant="error" message={error} />}
+        {url && (
+          <iframe
+            ref={iframeRef}
+            src={url}
+            title="Vista previa"
+            className="h-[70vh] w-full rounded-lg border border-gray-200 bg-white dark:border-gray-800"
+          />
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }

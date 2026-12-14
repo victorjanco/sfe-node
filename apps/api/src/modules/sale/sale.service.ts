@@ -143,8 +143,21 @@ export class SaleService {
 
   async index(q: SaleQueryDto = {}) {
     const where = this.buildWhereFromQuery(q);
-    const take = q.take ? Math.min(Number(q.take), 1000) : 100;
-    const skip = q.skip ? Number(q.skip) : 0;
+
+    // Compatibilidad: acepta `page`/`pageSize` (contrato nuevo) y `skip`/`take` (legado).
+    const rawPageSize = q.pageSize ?? q.take;
+    const parsedPageSize = rawPageSize ? Number(rawPageSize) : 100;
+    const pageSize = Number.isFinite(parsedPageSize)
+      ? Math.min(Math.max(Math.floor(parsedPageSize), 1), 1000)
+      : 100;
+
+    let page = q.page ? Math.floor(Number(q.page)) : 0;
+    if (!Number.isFinite(page) || page < 1) {
+      // Si no viene `page`, derivarla de `skip` para no romper clientes antiguos.
+      const rawSkip = q.skip ? Number(q.skip) : 0;
+      page = Number.isFinite(rawSkip) && rawSkip > 0 ? Math.floor(rawSkip / pageSize) + 1 : 1;
+    }
+    const skip = (page - 1) * pageSize;
 
     const [items, total] = await Promise.all([
       this.prisma.sale.findMany({
@@ -156,7 +169,7 @@ export class SaleService {
           invoiceSales: { include: { invoice: true } },
         },
         orderBy: { id: 'desc' },
-        take,
+        take: pageSize,
         skip,
       }),
       this.prisma.sale.count({ where }),
@@ -171,6 +184,8 @@ export class SaleService {
     return {
       items,
       total,
+      page,
+      pageSize,
       summary: {
         count: subtotals._count.id,
         total: subtotals._sum.total ?? 0,
@@ -253,16 +268,29 @@ export class SaleService {
     return (await wb.xlsx.writeBuffer()) as unknown as Buffer;
   }
 
-  async notasVenta() {
-    return this.prisma.sale.findMany({
-      where: { saleType: 'NOTA VENTA' },
-      include: {
-        saleDetails: true,
-        customer: true,
-      },
-      orderBy: { id: 'desc' },
-      take: 100,
-    });
+  async notasVenta(paging?: { page?: number; pageSize?: number }) {
+    const rawSize = Number(paging?.pageSize);
+    const pageSize =
+      Number.isFinite(rawSize) && rawSize > 0 ? Math.min(Math.floor(rawSize), 500) : 20;
+    const rawPage = Number(paging?.page);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+    const where = { saleType: 'NOTA VENTA' };
+
+    const [items, total] = await Promise.all([
+      this.prisma.sale.findMany({
+        where,
+        include: {
+          saleDetails: true,
+          customer: true,
+        },
+        orderBy: { id: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.sale.count({ where }),
+    ]);
+
+    return { items, total, page, pageSize };
   }
 
   /**

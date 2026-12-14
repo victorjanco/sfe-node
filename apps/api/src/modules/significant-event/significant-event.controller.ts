@@ -20,6 +20,18 @@ export class SignificantEventController {
   }
 
   @CheckAbility({ action: Action.Read, subject: 'SignificantEvent' })
+  @Get('get_list_enabled_paginated')
+  findEnabledPaginated(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.service.findEnabledPaginated({
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+    });
+  }
+
+  @CheckAbility({ action: Action.Read, subject: 'SignificantEvent' })
   @Get('get_cufds')
   getCufds(
     @Query('startDate') startDate?: string,

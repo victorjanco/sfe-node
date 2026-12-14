@@ -85,6 +85,32 @@ export class UsersService {
     return users.map(u => this.excludePassword(u));
   }
 
+  /** Versión paginada de `findAll`; `GET /users` sigue devolviendo un array. */
+  async findAllPaginated(opts: { page?: number; pageSize?: number } = {}) {
+    const rawSize = Number(opts.pageSize);
+    const pageSize =
+      Number.isFinite(rawSize) && rawSize > 0 ? Math.min(Math.floor(rawSize), 500) : 20;
+    const rawPage = Number(opts.page);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        include: userInclude,
+        orderBy: { id: 'asc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.user.count(),
+    ]);
+
+    return {
+      items: users.map(u => this.excludePassword(u)),
+      total,
+      page,
+      pageSize,
+    };
+  }
+
   async findOne(id: number) {
     const user = await this.prisma.user.findUnique({
       where: { id },

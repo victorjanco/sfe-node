@@ -1,17 +1,18 @@
 import { useState, useEffect } from 'react';
 import { apiGet } from '../api/client';
+import { BranchOffice, PointSale } from '../types';
 import { SignificantEventList } from './SignificantEventList';
 
 export function SignificantEventPage() {
-  const [branches, setBranches] = useState<{ id: number; name: string; code: number }[]>([]);
-  const [pointsSale, setPointsSale] = useState<{ id: number; pointSaleCode: number; pointSaleName: string; branchOfficeId: number }[]>([]);
+  const [branches, setBranches] = useState<BranchOffice[]>([]);
+  const [pointsSale, setPointsSale] = useState<PointSale[]>([]);
 
   useEffect(() => {
-    apiGet<any[]>('/branch_office/get_list_enabled')
+    apiGet<BranchOffice[]>('/branch_office/get_list_enabled')
       .then(setBranches)
       .catch(() => {});
 
-    apiGet<any[]>('/catalog/point_sale/get_list_enabled')
+    apiGet<PointSale[]>('/catalog/point_sale/get_list_enabled')
       .then(setPointsSale)
       .catch(() => {});
   }, []);

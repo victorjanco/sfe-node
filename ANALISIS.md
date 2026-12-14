@@ -168,12 +168,18 @@ src/modules/
 
 ## 9. Frontend (React)
 
+### UI (TailAdmin + Tailwind)
+
+- Primitivas reutilizables en `components/ui/`: `Alert`, `Badge`, `Button`, `ComponentCard`, `Modal`
+- Tema claro/oscuro con clases `dark:`; estilos en `index.css` + `tailwind.config`
+- Migración de vistas legacy (`.card`, `.btn`, `.table`, `.badge`) a TailAdmin completada (Fase 6)
+
 ### Componentes Clave
 
-- `SaleForm.tsx` — formulario de venta (780 líneas)
-- `SignificantEventList.tsx` — CRUD eventos
-- `ContingencyList.tsx` — CRUD contingencias
-- `SiatModule.tsx` — panel SIAT (CUIS/CUFD/TOKEN)
+- `SaleForm.tsx` — formulario de venta (incluye ventas menores 99003)
+- `SignificantEventList.tsx` — CRUD eventos + vincular/enviar/verificar facturas
+- `ContingencyList.tsx` — CRUD contingencias (CAFC)
+- `SiatModule.tsx` — panel SIAT (CUIS/CUFD/Token/Certificados/Catálogos/Eventos/Contingencia)
 - `Sidebar.tsx` — navegación con permisos
 
 ### Hooks
@@ -184,6 +190,64 @@ src/modules/
 ### Tipos
 
 `SignificantEvent`, `ReasonEvent`, `Contingency`, `InvoiceResult`, etc.
+
+### Paginación en servidor
+
+**Contrato (query params)**
+
+- `page`: entero ≥ 1 (por defecto `1`).
+- `pageSize`: entero; cada endpoint define su valor por defecto y su tope.
+- Respuesta estándar:
+
+```json
+{
+  "items": [],
+  "total": 0,
+  "page": 1,
+  "pageSize": 20,
+  "summary": {}
+}
+```
+
+- `total` es el conteo con los filtros aplicados (no el tamaño de la página).
+- `summary` es opcional y se calcula sobre **todo el resultado filtrado**, nunca sobre la página actual (evita totales parciales al paginar).
+- Compatibilidad `/sale`: acepta `take` como alias de `pageSize` y, si no llega `page`, la deriva de `skip` (`page = floor(skip / pageSize) + 1`).
+
+**Endpoints paginados**
+
+| Endpoint | `pageSize` por defecto | Tope | `summary` |
+|---|---|---|---|
+| `GET /sale` | 100 | 1000 | `count`, `subtotal`, `discount`, `total` |
+| `GET /sale/notes` | 20 | 500 | — |
+| `GET /significant-event/get_list_enabled_paginated` | 20 | 500 | — |
+| `GET /contingency/get_list_enabled_paginated` | 20 | 500 | — |
+| `GET /users/paginated` | 20 | 500 | — |
+| `GET /roles/paginated` | 20 | 500 | — |
+| `GET /customer` | 20 | 500 | — |
+| `GET /product` | 20 | 500 | — |
+| `GET /inventory` | 20 | 500 | `totalValue` |
+| `GET /inventory/balance` | 20 | 500 | `initialQty`, `initialValue`, `entriesQty`, `entriesValue`, `exitsQty`, `exitsValue`, `finalQty`, `finalValue` |
+| `GET /inventory/kardex` | 50 | 500 | — |
+| `GET /inventory/entries` | 20 | 500 | — |
+| `GET /inventory/exits` | 20 | 500 | — |
+
+Notas:
+- `balance` agrupa los movimientos en memoria; la paginación solo recorta la respuesta y el `summary` cubre todas las líneas filtradas.
+- `stock` calcula `summary.totalValue` sobre todas las filas del filtro (cantidad × costo), no solo la página.
+- `get_list_enabled` de eventos significativos y contingencias sigue devolviendo un array (lo usan los catálogos de venta); la variante paginada es `get_list_enabled_paginated`.
+- `GET /users` y `GET /roles` siguen devolviendo un array (los usa la edición de usuario); las variantes paginadas son `/users/paginated` y `/roles/paginated`.
+- `Reports` y `ExportReports` reutilizan `GET /sale` con `page`/`pageSize`; los KPIs/totales usan `summary`, que cubre todo el filtro y no cambia al cambiar de página.
+
+**Frontend**
+
+- `hooks/useServerTable.ts` — hook genérico `useServerTable<T, F, M>`:
+  - Devuelve `rows`, `total`, `page`, `pageSize`, `filters`, `summary`, `loading`, `error`.
+  - Acciones: `setPage`, `setPageSize`, `setFilter`, `setFilters`, `reload`, `setError`.
+  - Cambiar filtros o `pageSize` reinicia a página 1; `reload` refresca manteniendo filtros/página.
+  - Mantiene las filas anteriores mientras carga (sin parpadeo) y descarta respuestas obsoletas.
+- `components/ui/Pagination.tsx` — rango “Mostrando X–Y de Z”, selector de filas (10/20/50/100), prev/next y números con elipsis; props `page`, `pageSize`, `total`, `onPageChange`, `onPageSizeChange`, `disabled`.
+- Pantallas migradas: `SalesList`, `NotesList`, `CustomersList`, `ProductsList`, `SignificantEventList`, `ContingencyList`, `UsersList`, `RolesList`, `Reports`, `ExportReports`, `Kardex`, `InventoryEntriesList`, `InventoryExitsList`, `InventoryList`, `BalanceList`.
+- Las tablas anchas hacen scroll horizontal dentro de su contenedor (no estiran la página).
 
 ## 10. Zona Horaria
 
@@ -246,6 +310,7 @@ cd apps/api && npx prisma migrate reset       # reset completo (drop + migrate +
 | Ventas menores (99003) | ✅ `GET /sale/minor_sales`, agrupación desde `sale`, UI con detalle bloqueado; factura 13 validada 908 |
 | Permisos | ✅ CASL + Sidebar |
 | XML Digital Signature | ✅ xml-crypto + certificados |
+| UI TailAdmin | ✅ Fase 6 completa (`tsc --noEmit` + `vite build` OK) |
 
 ## 14. Archivos de Contexto para Otros Agentes
 
@@ -271,6 +336,7 @@ cd apps/api && npx prisma migrate reset       # reset completo (drop + migrate +
 | `apps/web/src/components/SaleForm.tsx` | Formulario de venta |
 | `apps/web/src/components/Sidebar.tsx` | Navegación con permisos |
 | `apps/web/src/components/SiatModule.tsx` | Panel SIAT |
+| `apps/web/src/components/ui/index.ts` | Primitivas UI TailAdmin (Alert, Badge, Button, ComponentCard, Modal) |
 | `apps/web/src/hooks/useSaleCatalogs.ts` | Catálogos + evento activo |
 | `apps/web/src/types.ts` | Tipos TypeScript |
 | `apps/web/src/utils/constants.ts` | Constantes frontend |

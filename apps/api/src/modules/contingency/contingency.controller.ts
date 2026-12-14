@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Delete } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Delete, Query } from '@nestjs/common';
 import { ContingencyService } from './contingency.service';
 import { CheckAbility } from '../authorization/decorators/check-ability.decorator';
 import { Action } from '../authorization/enums/action.enum';
@@ -17,6 +17,18 @@ export class ContingencyController {
   @Get('get_list_enabled')
   findEnabled() {
     return this.service.findEnabled();
+  }
+
+  @CheckAbility({ action: Action.Read, subject: 'Contingency' })
+  @Get('get_list_enabled_paginated')
+  findEnabledPaginated(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.service.findEnabledPaginated({
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+    });
   }
 
   @CheckAbility({ action: Action.Read, subject: 'Contingency' })

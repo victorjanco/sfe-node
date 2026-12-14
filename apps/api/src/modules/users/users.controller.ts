@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -36,6 +37,19 @@ export class UsersController {
   @ApiOperation({ summary: 'Listar usuarios' })
   findAll() {
     return this.usersService.findAll();
+  }
+
+  @Get('paginated')
+  @CheckAbility({ action: Action.Read, subject: 'User' })
+  @ApiOperation({ summary: 'Listar usuarios paginados' })
+  findAllPaginated(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.usersService.findAllPaginated({
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+    });
   }
 
   @Get(':id')

@@ -14,19 +14,31 @@ export class InventoryController {
 
   @CheckAbility({ action: Action.Read, subject: 'InventoryStock' })
   @Get()
-  async stock(@Query('warehouse_id') warehouseId?: string, @Query('search') search?: string) {
+  async stock(
+    @Query('warehouse_id') warehouseId?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
     return this.inventoryService.stock(
       warehouseId ? Number(warehouseId) : undefined,
       search,
+      { page: page ? Number(page) : undefined, pageSize: pageSize ? Number(pageSize) : undefined },
     );
   }
 
   @CheckAbility({ action: Action.Read, subject: 'InventoryKardex' })
   @Get('kardex')
-  async kardex(@Query('product_id') productId?: string, @Query('warehouse_id') warehouseId?: string) {
+  async kardex(
+    @Query('product_id') productId?: string,
+    @Query('warehouse_id') warehouseId?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
     return this.inventoryService.kardex(
       productId ? Number(productId) : undefined,
       warehouseId ? Number(warehouseId) : undefined,
+      { page: page ? Number(page) : undefined, pageSize: pageSize ? Number(pageSize) : undefined },
     );
   }
 
@@ -43,12 +55,16 @@ export class InventoryController {
     @Query('to') to?: string,
     @Query('warehouse_id') warehouseId?: string,
     @Query('product_id') productId?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ) {
     return this.inventoryService.balance({
       from: from ? new Date(from) : undefined,
       to: to ? new Date(new Date(to).getTime() + 24 * 60 * 60 * 1000) : undefined,
       warehouseId: warehouseId ? Number(warehouseId) : undefined,
       productId: productId ? Number(productId) : undefined,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
     });
   }
 
@@ -83,11 +99,15 @@ export class InventoryController {
     @Query('warehouse_id') warehouseId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ) {
     return this.inventoryService.listEntries({
       warehouseId: warehouseId ? Number(warehouseId) : undefined,
       from: from ? new Date(from) : undefined,
       to: to ? new Date(new Date(to).getTime() + 24 * 60 * 60 * 1000) : undefined,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
     });
   }
 
@@ -123,11 +143,15 @@ export class InventoryController {
     @Query('warehouse_id') warehouseId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ) {
     return this.inventoryService.listExits({
       warehouseId: warehouseId ? Number(warehouseId) : undefined,
       from: from ? new Date(from) : undefined,
       to: to ? new Date(new Date(to).getTime() + 24 * 60 * 60 * 1000) : undefined,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
     });
   }
 

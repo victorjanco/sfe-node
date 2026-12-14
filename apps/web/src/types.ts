@@ -361,6 +361,8 @@ export interface SaleIndexSummary {
 export interface SaleIndexResponse {
   items: SaleRow[];
   total: number;
+  page?: number;
+  pageSize?: number;
   summary: SaleIndexSummary;
 }
 

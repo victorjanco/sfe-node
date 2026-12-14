@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -35,6 +36,19 @@ export class RolesController {
   @ApiOperation({ summary: 'Listar roles' })
   findAll() {
     return this.rolesService.findAll();
+  }
+
+  @Get('paginated')
+  @CheckAbility({ action: Action.Read, subject: 'Role' })
+  @ApiOperation({ summary: 'Listar roles paginados' })
+  findAllPaginated(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.rolesService.findAllPaginated({
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+    });
   }
 
   @Get(':id')

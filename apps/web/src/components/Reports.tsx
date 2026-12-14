@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
+import { Calculator, FileSpreadsheet, FileText, Filter, Percent, Wallet } from 'lucide-react';
 import { apiGet } from '../api/client';
-import { SaleIndexResponse, SaleRow } from '../types';
+import { useServerTable } from '../hooks/useServerTable';
+import { SaleIndexResponse, SaleIndexSummary, SaleRow } from '../types';
+import { Alert, Badge, Button, ComponentCard, Pagination } from './ui';
 
 interface ReportListItem extends Omit<SaleRow, 'state'> {
   invoiceNum?: number;
@@ -11,33 +14,37 @@ interface ReportListItem extends Omit<SaleRow, 'state'> {
   total: string;
 }
 
+type ReportFilters = {
+  date_from?: string;
+  date_to?: string;
+  branch_office_id?: string;
+  sale_type?: string;
+};
+
+const filterControlClass =
+  'rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 shadow-theme-xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200';
+
 export function Reports() {
-  const [items, setItems] = useState<ReportListItem[]>([]);
-  const [summary, setSummary] = useState<{ count: number; total: number; subtotal: number; discount: number }>({ count: 0, total: 0, subtotal: 0, discount: 0 });
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [branchOfficeId, setBranchOfficeId] = useState('');
-  const [saleType, setSaleType] = useState('');
   const [branches, setBranches] = useState<Array<{ id: number; name: string; code: number }>>([]);
 
-  const loadBranches = async () => {
-    try {
-      const list = await apiGet<any[]>('/branch_office/get_list_enabled');
-      setBranches(list);
-    } catch { /* ignore */ }
-  };
-
-  const loadReports = async () => {
-    try {
-      setLoading(true);
-      const params: Record<string, string> = {};
-      if (dateFrom) params.date_from = dateFrom;
-      if (dateTo) params.date_to = dateTo;
-      if (branchOfficeId) params.branch_office_id = branchOfficeId;
-      if (saleType) params.sale_type = saleType;
+  const {
+    rows: items,
+    total,
+    page,
+    pageSize,
+    filters,
+    summary,
+    loading,
+    error,
+    setPage,
+    setPageSize,
+    setFilter,
+    reload,
+    setError,
+  } = useServerTable<ReportListItem, ReportFilters, SaleIndexSummary>({
+    initialPageSize: 20,
+    initialFilters: {},
+    fetcher: async (params) => {
       const data = await apiGet<SaleIndexResponse>('/sale', params);
       const list: ReportListItem[] = (data.items || []).map((s: any) => {
         const inv = s.invoiceSales?.[0]?.invoice;
@@ -51,36 +58,36 @@ export function Reports() {
           total: String(s.total),
         };
       });
-      setItems(list);
-      setTotal(data.total ?? list.length);
-      setSummary({
-        count: Number(data.summary?.count ?? list.length),
-        total: Number(data.summary?.total ?? 0),
-        subtotal: Number(data.summary?.subtotal ?? 0),
-        discount: Number(data.summary?.discount ?? 0),
-      });
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar reporte');
-    } finally {
-      setLoading(false);
+      return {
+        items: list,
+        total: data.total ?? list.length,
+        page: data.page,
+        pageSize: data.pageSize,
+        summary: data.summary,
+      };
+    },
+  });
+
+  const loadBranches = async () => {
+    try {
+      const list = await apiGet<any[]>('/branch_office/get_list_enabled');
+      setBranches(list);
+    } catch {
+      /* ignore */
     }
   };
 
   useEffect(() => {
-    loadBranches();
+    void loadBranches();
   }, []);
-
-  useEffect(() => {
-    loadReports();
-  }, [dateFrom, dateTo, branchOfficeId, saleType]);
 
   const handleExport = async (format: 'xlsx' = 'xlsx') => {
     try {
       const params = new URLSearchParams();
-      if (dateFrom) params.set('date_from', dateFrom);
-      if (dateTo) params.set('date_to', dateTo);
-      if (branchOfficeId) params.set('branch_office_id', branchOfficeId);
-      if (saleType) params.set('sale_type', saleType);
+      if (filters.date_from) params.set('date_from', filters.date_from);
+      if (filters.date_to) params.set('date_to', filters.date_to);
+      if (filters.branch_office_id) params.set('branch_office_id', filters.branch_office_id);
+      if (filters.sale_type) params.set('sale_type', filters.sale_type);
       const res = await fetch(`/api/sale/export?${params.toString()}`, {
         headers: {
           ...(localStorage.getItem('token')
@@ -94,130 +101,216 @@ export function Reports() {
       const a = document.createElement('a');
       a.href = url;
       const stamp = new Date().toISOString().slice(0, 10);
-      a.download = `reporte-ventas-${dateFrom || 'inicio'}-${dateTo || stamp}.${format}`;
+      a.download = `reporte-ventas-${filters.date_from || 'inicio'}-${filters.date_to || stamp}.${format}`;
       a.click();
       window.URL.revokeObjectURL(url);
     } catch (err: any) {
-      alert(err.message || 'Error al exportar');
+      setError(err.message || 'Error al exportar');
     }
   };
 
+  const kpis = [
+    {
+      label: 'Documentos',
+      value: String(summary?.count ?? total),
+      Icon: FileText,
+      iconBg: 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300',
+      valueClass: 'text-gray-900 dark:text-white',
+    },
+    {
+      label: 'Subtotal',
+      value: `Bs ${Number(summary?.subtotal ?? 0).toFixed(2)}`,
+      Icon: Calculator,
+      iconBg: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400',
+      valueClass: 'text-gray-900 dark:text-white',
+    },
+    {
+      label: 'Descuentos',
+      value: `Bs ${Number(summary?.discount ?? 0).toFixed(2)}`,
+      Icon: Percent,
+      iconBg: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400',
+      valueClass: 'text-gray-900 dark:text-white',
+    },
+    {
+      label: 'Total Neto',
+      value: `Bs ${Number(summary?.total ?? 0).toFixed(2)}`,
+      Icon: Wallet,
+      iconBg: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400',
+      valueClass: 'text-emerald-600 dark:text-emerald-400',
+    },
+  ];
+
   return (
-    <div className="card">
-      <div className="card-header">
-        <h3>Reporte de Ventas</h3>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="input"
-            style={{ width: 'auto' }}
-            title="Fecha desde"
-          />
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="input"
-            style={{ width: 'auto' }}
-            title="Fecha hasta"
-          />
-          <select
-            className="input"
-            style={{ width: 'auto' }}
-            value={branchOfficeId}
-            onChange={(e) => setBranchOfficeId(e.target.value)}
+    <div className="space-y-5">
+      {/* KPI Stat Cards estilo TailAdmin */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {kpis.map(({ label, value, Icon, iconBg, valueClass }) => (
+          <div
+            key={label}
+            className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]"
           >
-            <option value="">Todas las sucursales</option>
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
-            ))}
-          </select>
-          <select
-            className="input"
-            style={{ width: 'auto' }}
-            value={saleType}
-            onChange={(e) => setSaleType(e.target.value)}
-          >
-            <option value="">Todos los tipos</option>
-            <option value="FACTURA">Factura</option>
-            <option value="NOTA VENTA">Nota de Venta</option>
-          </select>
-          <button className="btn btn-secondary btn-sm" onClick={loadReports}>
-            Filtrar
-          </button>
-          <button className="btn btn-primary btn-sm" onClick={() => handleExport('xlsx')}>
-            Exportar Excel
-          </button>
-        </div>
+            <div className="flex items-center justify-between">
+              <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${iconBg}`}>
+                <Icon className="h-5 w-5" />
+              </div>
+            </div>
+            <div className="mt-4">
+              <span className="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                {label}
+              </span>
+              <h4 className={`mt-1 text-2xl font-bold tracking-tight ${valueClass}`}>
+                {value}
+              </h4>
+            </div>
+          </div>
+        ))}
       </div>
-      <div className="card-body">
-        {error && <div className="error-text">{error}</div>}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '16px' }}>
-          <div className="card" style={{ padding: '12px', margin: 0 }}>
-            <div className="text-muted small">Documentos</div>
-            <div className="big-number">{summary.count}</div>
+      {/* Tabla y filtros */}
+      <ComponentCard
+        title="Reporte de Ventas"
+        description={`${total} documento${total === 1 ? '' : 's'} en el filtro`}
+        headerRight={
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              value={filters.date_from ?? ''}
+              onChange={(e) => setFilter('date_from', e.target.value)}
+              className={filterControlClass}
+              title="Fecha desde"
+            />
+            <input
+              type="date"
+              value={filters.date_to ?? ''}
+              onChange={(e) => setFilter('date_to', e.target.value)}
+              className={filterControlClass}
+              title="Fecha hasta"
+            />
+            <select
+              className={filterControlClass}
+              value={filters.branch_office_id ?? ''}
+              onChange={(e) => setFilter('branch_office_id', e.target.value)}
+            >
+              <option value="">Todas las sucursales</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} ({b.code})
+                </option>
+              ))}
+            </select>
+            <select
+              className={filterControlClass}
+              value={filters.sale_type ?? ''}
+              onChange={(e) => setFilter('sale_type', e.target.value)}
+            >
+              <option value="">Todos los tipos</option>
+              <option value="FACTURA">Factura</option>
+              <option value="NOTA VENTA">Nota de Venta</option>
+            </select>
+            <Button
+              variant="outline"
+              size="sm"
+              startIcon={<Filter className="h-3.5 w-3.5" />}
+              onClick={reload}
+            >
+              Filtrar
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              startIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}
+              onClick={() => handleExport('xlsx')}
+            >
+              Exportar Excel
+            </Button>
           </div>
-          <div className="card" style={{ padding: '12px', margin: 0 }}>
-            <div className="text-muted small">Subtotal</div>
-            <div className="big-number">Bs {summary.subtotal.toFixed(2)}</div>
+        }
+        bodyClassName="p-0"
+      >
+        {error && (
+          <div className="p-4">
+            <Alert variant="error" message={error} onClose={() => setError(null)} />
           </div>
-          <div className="card" style={{ padding: '12px', margin: 0 }}>
-            <div className="text-muted small">Descuentos</div>
-            <div className="big-number">Bs {summary.discount.toFixed(2)}</div>
-          </div>
-          <div className="card" style={{ padding: '12px', margin: 0 }}>
-            <div className="text-muted small">Total</div>
-            <div className="big-number success">Bs {summary.total.toFixed(2)}</div>
-          </div>
-        </div>
+        )}
 
-        {loading ? (
-          <div className="text-center p-4">Cargando...</div>
+        {loading && items.length === 0 ? (
+          <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+            Cargando reporte…
+          </div>
         ) : (
           <>
-            <div className="text-muted small" style={{ marginBottom: '8px' }}>
-              Mostrando {items.length} de {total} documentos
-            </div>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
+            <div className={loading ? 'overflow-x-auto opacity-60 transition-opacity' : 'overflow-x-auto'}>
+              <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+                <thead className="bg-gray-50 dark:bg-white/[0.03]">
                   <tr>
-                    <th>ID</th>
-                    <th>N° Venta</th>
-                    <th>N° Factura</th>
-                    <th>Fecha</th>
-                    <th>Tipo</th>
-                    <th>Cliente</th>
-                    <th>Total</th>
-                    <th>Código Control</th>
-                    <th>Estado</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">ID</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">N° Venta</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">N° Factura</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Fecha</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Tipo</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Cliente</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Total</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Código Control</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Estado</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
                   {items.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="text-center p-4 text-muted">
+                      <td
+                        colSpan={9}
+                        className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400"
+                      >
                         No hay datos para los filtros seleccionados
                       </td>
                     </tr>
                   ) : (
                     items.map((r) => (
-                      <tr key={r.id}>
-                        <td>{r.id}</td>
-                        <td>{r.saleNum}</td>
-                        <td>{r.invoiceNum || '-'}</td>
-                        <td>{new Date(r.invoiceDate).toLocaleDateString()}</td>
-                        <td>{r.saleType}</td>
-                        <td>{r.customerName}</td>
-                        <td>{Number(r.total).toFixed(2)}</td>
-                        <td><code style={{ fontSize: '11px' }}>{r.controlCode}</code></td>
-                        <td>
-                          <span className={`badge ${r.state === 'V' ? 'badge-success' : 'badge-neutral'}`}>
-                            {r.state === 'V' ? 'Válida' : r.state}
-                          </span>
+                      <tr
+                        key={r.id}
+                        className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]"
+                      >
+                        <td className="whitespace-nowrap px-4 py-3 text-gray-600 dark:text-gray-300">
+                          {r.id}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-medium text-gray-800 dark:text-gray-200">
+                          {r.saleNum}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-gray-700 dark:text-gray-300">
+                          {r.invoiceNum || '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-gray-600 dark:text-gray-300">
+                          {new Date(r.invoiceDate).toLocaleDateString()}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-gray-600 dark:text-gray-300">
+                          {r.saleType}
+                        </td>
+                        <td className="px-4 py-3 text-gray-800 dark:text-gray-200">
+                          {r.customerName}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-gray-900 dark:text-white">
+                          Bs {Number(r.total).toFixed(2)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-gray-500 dark:text-gray-400">
+                          {r.controlCode}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <Badge
+                            color={
+                              r.state === 'V'
+                                ? 'success'
+                                : r.state === 'A'
+                                ? 'error'
+                                : 'neutral'
+                            }
+                            size="sm"
+                          >
+                            {r.state === 'V'
+                              ? 'Válida'
+                              : r.state === 'A'
+                              ? 'Anulada'
+                              : r.state}
+                          </Badge>
                         </td>
                       </tr>
                     ))
@@ -225,9 +318,20 @@ export function Reports() {
                 </tbody>
               </table>
             </div>
+
+            {total > 0 && (
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                disabled={loading}
+              />
+            )}
           </>
         )}
-      </div>
+      </ComponentCard>
     </div>
   );
 }

@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { Plus, Printer, Trash2 } from 'lucide-react';
 import { apiPost } from '../api/client';
 import { CustomerSearch } from './CustomerSearch';
 import { ProductSearch } from './ProductSearch';
 import { PdfViewer } from './PdfViewer';
 import { Customer, Product, SaleDetailItem, SaleStorePayload } from '../types';
 import { factor, formatNumber, nowLocalDatetime } from '../utils/format';
+import { Alert, Badge, Button, ComponentCard } from './ui';
+import { cn } from '../utils/cn';
 
 interface NoteSaleFormProps {
   onSuccess?: () => void;
@@ -34,6 +37,15 @@ const emptyDraft: DraftProduct = {
   subtotal: 0,
 };
 
+const inputClass =
+  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
+
+const smallNumInputClass =
+  'w-24 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-right text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
+
+const labelClass =
+  'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400';
+
 export function NoteSaleForm({ onSuccess }: NoteSaleFormProps): JSX.Element {
   const [details, setDetails] = useState<SaleDetailItem[]>([]);
   const [draft, setDraft] = useState<DraftProduct>(emptyDraft);
@@ -53,7 +65,9 @@ export function NoteSaleForm({ onSuccess }: NoteSaleFormProps): JSX.Element {
   const [withdrawInventory, setWithdrawInventory] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<{ saleId: number; saleNum: number; total: number } | null>(null);
+  const [success, setSuccess] = useState<{ saleId: number; saleNum: number; total: number } | null>(
+    null,
+  );
   const [showPdf, setShowPdf] = useState(false);
 
   const subtotal = details.reduce((acc, d) => acc + factor(d.subtotal), 0);
@@ -107,7 +121,8 @@ export function NoteSaleForm({ onSuccess }: NoteSaleFormProps): JSX.Element {
     setDetails((prev) => {
       const next = [...prev];
       next[i] = { ...next[i], ...patch };
-      next[i].subtotal = factor(next[i].amount) * factor(next[i].selling_price) - factor(next[i].discount);
+      next[i].subtotal =
+        factor(next[i].amount) * factor(next[i].selling_price) - factor(next[i].discount);
       return next;
     });
   }
@@ -238,291 +253,433 @@ export function NoteSaleForm({ onSuccess }: NoteSaleFormProps): JSX.Element {
 
   if (success) {
     return (
-      <div className="card">
-        <div className="card-header">
-          <h3>Nota de Venta registrada</h3>
-        </div>
-        <div className="card-body">
-          <p>
-            Nota de venta <strong>N° {success.saleNum}</strong> registrada por un total de{' '}
-            <strong>Bs {formatNumber(success.total)}</strong>.
+      <ComponentCard title="Nota de Venta registrada">
+        <div className="space-y-4">
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            Nota de venta <strong className="text-gray-900 dark:text-white">N° {success.saleNum}</strong>{' '}
+            registrada por un total de{' '}
+            <strong className="text-emerald-600 dark:text-emerald-400">
+              Bs {formatNumber(success.total)}
+            </strong>
+            .
           </p>
-          <p className="notice">Esta venta no genera factura ni se envía al SIAT.</p>
-          <div className="actions">
-            <button className="btn btn-primary" onClick={() => setShowPdf(true)}>
+          <Alert variant="info" message="Esta venta no genera factura ni se envía al SIAT." />
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button startIcon={<Printer className="h-4 w-4" />} onClick={() => setShowPdf(true)}>
               Imprimir Nota de Venta
-            </button>
-            <button className="btn btn-secondary" onClick={resetForm}>
+            </Button>
+            <Button variant="outline" onClick={resetForm}>
               Nueva Nota de Venta
-            </button>
-            <button className="btn btn-secondary" onClick={resetForm}>
+            </Button>
+            <Button variant="outline" onClick={resetForm}>
               Cerrar
-            </button>
+            </Button>
           </div>
           {showPdf && (
             <PdfViewer id={success.saleId} kind="nota" onClose={() => setShowPdf(false)} />
           )}
         </div>
-      </div>
+      </ComponentCard>
     );
   }
 
   return (
-    <div className="card">
-      <div className="card-header">
-        <h3>Registrar Nota de Venta (sin factura)</h3>
-        <div className="money-badge">Bs</div>
-      </div>
-      <div className="card-body">
-        <div className="field">
-          <span>Cliente (opcional)</span>
-          <CustomerSearch
-            onSelect={(c: Customer) => {
-              setCustomerId(c.id);
-              setNitCustomer(c.nit);
-              setNameCustomer(c.invoiceName || c.name || '');
-              setComplement(c.complement ?? '');
-              setEmailCustomer(c.email ?? '');
-            }}
-          />
-        </div>
-        <div className="grid grid-2">
-          <label className="field">
-            <span>NIT</span>
-            <input className="input" value={nitCustomer} onChange={(e) => setNitCustomer(e.target.value)} placeholder="NIT del cliente" />
-          </label>
-          <label className="field">
-            <span>Nombre / Razón social</span>
-            <input className="input" value={nameCustomer} onChange={(e) => setNameCustomer(e.target.value)} placeholder="Nombre del cliente" />
-          </label>
-          <label className="field">
-            <span>Complemento</span>
-            <input className="input" value={complement} onChange={(e) => setComplement(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Correo</span>
-            <input className="input" value={emailCustomer} onChange={(e) => setEmailCustomer(e.target.value)} />
-          </label>
-        </div>
-
-        <h4 className="section-title">DETALLE DE LA NOTA DE VENTA</h4>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Opción</th>
-                <th>Código / Descripción</th>
-                <th>Cantidad</th>
-                <th>Precio Unitario</th>
-                <th>Desc. Producto</th>
-                <th>Subtotal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {details.map((d, i) => (
-                <tr key={i}>
-                  <td>
-                    <button className="btn btn-danger btn-sm" onClick={() => removeDetail(i)}>
-                      Eliminar
-                    </button>
-                  </td>
-                  <td>
-                    <div className="code-line">
-                      {d.product_code && <span className="code">{d.product_code}</span>}
-                      <span>{d.product_name}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      className="input input-sm text-right"
-                      min={0}
-                      step="0.01"
-                      value={d.amount}
-                      onChange={(e) => updateDetail(i, { amount: factor(e.target.value) })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      className="input input-sm text-right"
-                      min={0}
-                      step="0.01"
-                      value={d.selling_price}
-                      onChange={(e) => updateDetail(i, { selling_price: factor(e.target.value) })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      className="input input-sm text-right"
-                      min={0}
-                      step="0.01"
-                      value={d.discount}
-                      onChange={(e) => updateDetail(i, { discount: factor(e.target.value) })}
-                    />
-                  </td>
-                  <td className="text-right">{formatNumber(d.subtotal)}</td>
-                </tr>
-              ))}
-              <tr className="draft-row">
-                <td>
-                  <button className="btn btn-success btn-sm" onClick={addDetail}>
-                    Agregar
-                  </button>
-                </td>
-                <td>
-                  <ProductSearch onSelect={selectProduct} placeholder="Buscar producto o escribir descripción" />
-                  <input
-                    type="text"
-                    className="input input-sm mt-1"
-                    value={draft.description}
-                    onChange={(e) => setDraft({ ...draft, description: e.target.value, product_name: e.target.value })}
-                    placeholder="Descripción"
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    className="input input-sm text-right"
-                    min={0}
-                    step="0.01"
-                    value={draft.amount}
-                    onChange={(e) => setDraft({ ...draft, amount: factor(e.target.value) })}
-                    onBlur={recalcDraft}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    className="input input-sm text-right"
-                    min={0}
-                    step="0.01"
-                    value={draft.selling_price}
-                    onChange={(e) => setDraft({ ...draft, selling_price: factor(e.target.value) })}
-                    onBlur={recalcDraft}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    className="input input-sm text-right"
-                    min={0}
-                    step="0.01"
-                    value={draft.discount}
-                    onChange={(e) => setDraft({ ...draft, discount: factor(e.target.value) })}
-                    onBlur={recalcDraft}
-                  />
-                </td>
-                <td className="text-right">{formatNumber(draft.subtotal)}</td>
-              </tr>
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={5} className="text-right">
-                  <strong>Sub Total (Bs)</strong>
-                </td>
-                <td className="text-right">{formatNumber(subtotal)}</td>
-              </tr>
-              <tr>
-                <td colSpan={5} className="text-right">
-                  <strong>Descuento (Bs)</strong>
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    className="input input-sm text-right"
-                    min={0}
-                    step="0.01"
-                    value={discount}
-                    onChange={(e) => setDiscount(factor(e.target.value))}
-                  />
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={5} className="text-right">
-                  <strong>Total (Bs)</strong>
-                </td>
-                <td className="text-right">{formatNumber(total)}</td>
-              </tr>
-              <tr>
-                <td colSpan={5} className="text-right">
-                  <strong>Monto Gift Card (Bs)</strong>
-                </td>
-                <td className="text-right">
-                  {checkGiftCard ? (
-                    <input
-                      type="number"
-                      className="input input-sm text-right"
-                      min={0}
-                      step="0.01"
-                      value={giftCardAmount}
-                      onChange={(e) => setGiftCardAmount(factor(e.target.value))}
-                    />
-                  ) : (
-                    formatNumber(0)
-                  )}
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={5} className="text-right">
-                  <strong>Monto a Pagar (Bs)</strong>
-                </td>
-                <td className="text-right">{formatNumber(totalToPay)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-
-        <h4 className="section-title">Inventario</h4>
-        <div className="checkbox-row">
-          <label className={`checkbox ${withdrawInventory ? 'checked' : ''}`}>
-            <input
-              type="checkbox"
-              checked={withdrawInventory}
-              onChange={() => setWithdrawInventory((v) => !v)}
+    <ComponentCard
+      title="Registrar Nota de Venta (sin factura)"
+      headerRight={
+        <Badge variant="solid" color="primary" size="md">
+          Bs
+        </Badge>
+      }
+    >
+      <div className="space-y-6">
+        <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-white/[0.02]">
+          <div>
+            <label className={labelClass}>Cliente (opcional)</label>
+            <CustomerSearch
+              onSelect={(c: Customer) => {
+                setCustomerId(c.id);
+                setNitCustomer(c.nit);
+                setNameCustomer(c.invoiceName || c.name || '');
+                setComplement(c.complement ?? '');
+                setEmailCustomer(c.email ?? '');
+              }}
             />
-            Descontar inventario (1: descuento de inventario / 0: sin descuento)
-          </label>
-        </div>
+          </div>
 
-        <h4 className="section-title">Métodos de Pago</h4>
-        <div className="grid grid-4 payment-row">
-          <label className={`checkbox ${checkEfectivo ? 'checked' : ''}`}>
-            <input type="checkbox" checked={checkEfectivo} onChange={toggleEfectivo} /> EFECTIVO
-          </label>
-          <label className={`checkbox ${checkTarjeta ? 'checked' : ''}`}>
-            <input type="checkbox" checked={checkTarjeta} onChange={toggleTarjeta} /> TARJETA
-            {checkTarjeta && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className={labelClass}>NIT</label>
               <input
-                type="text"
-                className="input input-sm"
-                value={cardNumber}
-                onChange={(e) => setCardNumber(e.target.value)}
-                placeholder="Número de tarjeta"
-                maxLength={19}
+                className={inputClass}
+                value={nitCustomer}
+                onChange={(e) => setNitCustomer(e.target.value)}
+                placeholder="NIT del cliente"
               />
-            )}
-          </label>
-          <label className={`checkbox ${checkGiftCard ? 'checked' : ''}`}>
-            <input type="checkbox" checked={checkGiftCard} onChange={toggleGiftCard} /> GIFT CARD
-          </label>
-          <label className={`checkbox ${checkOtros ? 'checked' : ''}`}>
-            <input type="checkbox" checked={checkOtros} onChange={toggleOtros} /> OTROS
-          </label>
+            </div>
+            <div>
+              <label className={labelClass}>Nombre / Razón social</label>
+              <input
+                className={inputClass}
+                value={nameCustomer}
+                onChange={(e) => setNameCustomer(e.target.value)}
+                placeholder="Nombre del cliente"
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Complemento</label>
+              <input
+                className={inputClass}
+                value={complement}
+                onChange={(e) => setComplement(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Correo</label>
+              <input
+                className={inputClass}
+                value={emailCustomer}
+                onChange={(e) => setEmailCustomer(e.target.value)}
+              />
+            </div>
+          </div>
         </div>
 
-        {error && <p className="error-text">{error}</p>}
+        <div>
+          <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Detalle de la Nota de Venta
+          </h4>
+          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+            <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+              <thead className="bg-gray-50 dark:bg-white/[0.03]">
+                <tr>
+                  <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Opción</th>
+                  <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Código / Descripción</th>
+                  <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Cantidad</th>
+                  <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Precio Unitario</th>
+                  <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Desc. Producto</th>
+                  <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
+                {details.map((d, i) => (
+                  <tr key={i}>
+                    <td className="px-3 py-2">
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        startIcon={<Trash2 className="h-3.5 w-3.5" />}
+                        onClick={() => removeDetail(i)}
+                      >
+                        Eliminar
+                      </Button>
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-col">
+                        {d.product_code && (
+                          <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400">
+                            {d.product_code}
+                          </span>
+                        )}
+                        <span className="font-medium text-gray-900 dark:text-white">
+                          {d.product_name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <input
+                        type="number"
+                        className={smallNumInputClass}
+                        min={0}
+                        step="0.01"
+                        value={d.amount}
+                        onChange={(e) => updateDetail(i, { amount: factor(e.target.value) })}
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <input
+                        type="number"
+                        className={smallNumInputClass}
+                        min={0}
+                        step="0.01"
+                        value={d.selling_price}
+                        onChange={(e) =>
+                          updateDetail(i, { selling_price: factor(e.target.value) })
+                        }
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <input
+                        type="number"
+                        className={smallNumInputClass}
+                        min={0}
+                        step="0.01"
+                        value={d.discount}
+                        onChange={(e) => updateDetail(i, { discount: factor(e.target.value) })}
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white">
+                      {formatNumber(d.subtotal)}
+                    </td>
+                  </tr>
+                ))}
 
-        <div className="actions">
-          <button className="btn btn-primary" onClick={() => void submit()} disabled={submitting}>
-            {submitting ? 'Registrando…' : 'Registrar Nota de Venta'}
-          </button>
-          <button className="btn btn-secondary" onClick={resetForm} disabled={submitting}>
+                <tr className="bg-gray-50/70 dark:bg-white/[0.02]">
+                  <td className="px-3 py-2.5 align-top">
+                    <Button
+                      variant="success"
+                      size="sm"
+                      startIcon={<Plus className="h-3.5 w-3.5" />}
+                      onClick={addDetail}
+                    >
+                      Agregar
+                    </Button>
+                  </td>
+                  <td className="space-y-1.5 px-3 py-2.5 align-top">
+                    <ProductSearch
+                      onSelect={selectProduct}
+                      placeholder="Buscar producto o escribir descripción"
+                    />
+                    <input
+                      type="text"
+                      className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                      value={draft.description}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          description: e.target.value,
+                          product_name: e.target.value,
+                        })
+                      }
+                      placeholder="Descripción"
+                    />
+                  </td>
+                  <td className="px-3 py-2.5 text-right align-top">
+                    <input
+                      type="number"
+                      className={smallNumInputClass}
+                      min={0}
+                      step="0.01"
+                      value={draft.amount}
+                      onChange={(e) => setDraft({ ...draft, amount: factor(e.target.value) })}
+                      onBlur={recalcDraft}
+                    />
+                  </td>
+                  <td className="px-3 py-2.5 text-right align-top">
+                    <input
+                      type="number"
+                      className={smallNumInputClass}
+                      min={0}
+                      step="0.01"
+                      value={draft.selling_price}
+                      onChange={(e) =>
+                        setDraft({ ...draft, selling_price: factor(e.target.value) })
+                      }
+                      onBlur={recalcDraft}
+                    />
+                  </td>
+                  <td className="px-3 py-2.5 text-right align-top">
+                    <input
+                      type="number"
+                      className={smallNumInputClass}
+                      min={0}
+                      step="0.01"
+                      value={draft.discount}
+                      onChange={(e) => setDraft({ ...draft, discount: factor(e.target.value) })}
+                      onBlur={recalcDraft}
+                    />
+                  </td>
+                  <td className="px-3 py-3 text-right font-medium text-gray-700 dark:text-gray-300">
+                    {formatNumber(draft.subtotal)}
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot className="bg-gray-50 font-semibold dark:bg-white/[0.04]">
+                <tr>
+                  <td colSpan={5} className="px-3 py-2 text-right text-gray-700 dark:text-gray-300">
+                    Sub Total (Bs)
+                  </td>
+                  <td className="px-3 py-2 text-right text-gray-900 dark:text-white">
+                    {formatNumber(subtotal)}
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={5} className="px-3 py-2 text-right text-gray-700 dark:text-gray-300">
+                    Descuento (Bs)
+                  </td>
+                  <td className="px-3 py-2 text-right">
+                    <input
+                      type="number"
+                      className={smallNumInputClass}
+                      min={0}
+                      step="0.01"
+                      value={discount}
+                      onChange={(e) => setDiscount(factor(e.target.value))}
+                    />
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={5} className="px-3 py-2 text-right text-gray-700 dark:text-gray-300">
+                    Total (Bs)
+                  </td>
+                  <td className="px-3 py-2 text-right text-gray-900 dark:text-white">
+                    {formatNumber(total)}
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={5} className="px-3 py-2 text-right text-gray-700 dark:text-gray-300">
+                    Monto Gift Card (Bs)
+                  </td>
+                  <td className="px-3 py-2 text-right">
+                    {checkGiftCard ? (
+                      <input
+                        type="number"
+                        className={smallNumInputClass}
+                        min={0}
+                        step="0.01"
+                        value={giftCardAmount}
+                        onChange={(e) => setGiftCardAmount(factor(e.target.value))}
+                      />
+                    ) : (
+                      formatNumber(0)
+                    )}
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={5} className="px-3 py-2.5 text-right text-gray-900 dark:text-white">
+                    Monto a Pagar (Bs)
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-base font-bold text-brand-600 dark:text-brand-300">
+                    {formatNumber(totalToPay)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div>
+            <h4 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              Inventario
+            </h4>
+            <label
+              className={cn(
+                'flex cursor-pointer items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm transition-colors',
+                withdrawInventory
+                  ? 'border-brand-500 bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+                  : 'border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300',
+              )}
+            >
+              <input
+                type="checkbox"
+                checked={withdrawInventory}
+                onChange={() => setWithdrawInventory((v) => !v)}
+                className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+              />
+              Descontar inventario (1: descuento de inventario / 0: sin descuento)
+            </label>
+          </div>
+
+          <div>
+            <h4 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              Métodos de Pago
+            </h4>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <label
+                className={cn(
+                  'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
+                  checkEfectivo
+                    ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+                    : 'border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={checkEfectivo}
+                  onChange={toggleEfectivo}
+                  className="h-4 w-4 rounded border-gray-300 text-brand-500"
+                />
+                EFECTIVO
+              </label>
+
+              <label
+                className={cn(
+                  'flex cursor-pointer flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
+                  checkTarjeta
+                    ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+                    : 'border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={checkTarjeta}
+                  onChange={toggleTarjeta}
+                  className="h-4 w-4 rounded border-gray-300 text-brand-500"
+                />
+                TARJETA
+              </label>
+
+              <label
+                className={cn(
+                  'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
+                  checkGiftCard
+                    ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+                    : 'border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={checkGiftCard}
+                  onChange={toggleGiftCard}
+                  className="h-4 w-4 rounded border-gray-300 text-brand-500"
+                />
+                GIFT CARD
+              </label>
+
+              <label
+                className={cn(
+                  'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
+                  checkOtros
+                    ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+                    : 'border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={checkOtros}
+                  onChange={toggleOtros}
+                  className="h-4 w-4 rounded border-gray-300 text-brand-500"
+                />
+                OTROS
+              </label>
+            </div>
+            {checkTarjeta && (
+              <div className="mt-2.5">
+                <input
+                  type="text"
+                  className={inputClass}
+                  value={cardNumber}
+                  onChange={(e) => setCardNumber(e.target.value)}
+                  placeholder="Número de tarjeta"
+                  maxLength={19}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {error && <Alert variant="error" message={error} onClose={() => setError(null)} />}
+
+        <div className="flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
+          <Button variant="outline" onClick={resetForm} disabled={submitting}>
             Cancelar
-          </button>
+          </Button>
+          <Button onClick={() => void submit()} disabled={submitting}>
+            {submitting ? 'Registrando…' : 'Registrar Nota de Venta'}
+          </Button>
         </div>
       </div>
-    </div>
+    </ComponentCard>
   );
 }

@@ -1,18 +1,42 @@
-import { useState } from 'react';
+import { ReactNode, useState } from 'react';
+import { Printer, RotateCcw } from 'lucide-react';
 import { valorEnLetras } from '@sfe/core';
 import { InvoiceResult } from '../types';
 import { factor, formatDate, formatNumber } from '../utils/format';
 import { PdfViewer } from './PdfViewer';
-
-interface Props {
-  result: InvoiceResult;
-  onReset: () => void;
-}
+import { Badge, Button, ComponentCard } from './ui';
 
 interface Props {
   result: InvoiceResult;
   onReset: () => void;
   onSuccess?: () => void;
+}
+
+function DetailRow({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: ReactNode;
+  mono?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5 border-b border-gray-100 py-2.5 sm:flex-row sm:items-baseline sm:justify-between dark:border-gray-800">
+      <span className="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
+        {label}
+      </span>
+      <span
+        className={
+          mono
+            ? 'break-all font-mono text-xs text-gray-800 dark:text-gray-200'
+            : 'text-sm font-semibold text-gray-900 dark:text-white'
+        }
+      >
+        {value}
+      </span>
+    </div>
+  );
 }
 
 export function SaleResult({ result, onReset, onSuccess }: Props): JSX.Element {
@@ -22,91 +46,64 @@ export function SaleResult({ result, onReset, onSuccess }: Props): JSX.Element {
   const [showPdf, setShowPdf] = useState(false);
 
   return (
-    <div className="card">
-      <div className="card-header success">
-        <h3>Factura registrada correctamente</h3>
-        <div className="money-badge">{inv.state === 'V' ? 'VÁLIDA' : inv.state}</div>
-      </div>
-      <div className="card-body">
-        <div className="receipt">
-          <div className="receipt-row">
-            <span>Número de factura</span>
-            <strong>{inv.invoiceNumFormat}</strong>
+    <>
+      <ComponentCard
+        title="Factura registrada correctamente"
+        description="El documento fue registrado y está listo para imprimirse."
+        headerRight={
+          <Badge color={inv.state === 'V' ? 'success' : 'warning'} size="md">
+            {inv.state === 'V' ? 'VÁLIDA' : inv.state}
+          </Badge>
+        }
+      >
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+            <DetailRow label="Número de factura" value={inv.invoiceNumFormat} />
+            <DetailRow label="Fecha de emisión" value={formatDate(inv.invoiceDate)} />
+            <DetailRow label="NIT / CI cliente" value={inv.nitCustomer} />
+            <DetailRow label="Razón social" value={inv.customerName} />
+            <DetailRow label="Total" value={`Bs ${formatNumber(inv.total)}`} />
+            <DetailRow label="IVA (13%)" value={`Bs ${formatNumber(inv.iva)}`} />
+            <DetailRow label="Monto en letras" value={literal} />
+            <DetailRow label="Leyenda" value={inv.legendDescription} />
           </div>
-          <div className="receipt-row">
-            <span>Fecha de emisión</span>
-            <strong>{formatDate(inv.invoiceDate)}</strong>
-          </div>
-          <div className="receipt-row">
-            <span>NIT / CI cliente</span>
-            <strong>{inv.nitCustomer}</strong>
-          </div>
-          <div className="receipt-row">
-            <span>Razón social</span>
-            <strong>{inv.customerName}</strong>
-          </div>
-          <div className="receipt-row">
-            <span>Total</span>
-            <strong>Bs {formatNumber(inv.total)}</strong>
-          </div>
-          <div className="receipt-row">
-            <span>IVA (13%)</span>
-            <strong>Bs {formatNumber(inv.iva)}</strong>
-          </div>
-          <div className="receipt-row">
-            <span>Monto en letras</span>
-            <strong className="literal">{literal}</strong>
-          </div>
-          <div className="receipt-row">
-            <span>Leyenda</span>
-            <strong>{inv.legendDescription}</strong>
-          </div>
-        </div>
 
-        <div className="receipt receipt-tech">
-          <div className="receipt-row">
-            <span>CUF</span>
-            <strong className="mono">{inv.cuf}</strong>
+          <div>
+            <h4 className="mb-1 text-sm font-semibold text-gray-800 dark:text-white/90">
+              Datos técnicos
+            </h4>
+            <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+              <DetailRow label="CUF" value={inv.cuf} mono />
+              <DetailRow label="Código de control" value={inv.controlCode} mono />
+              <DetailRow label="CUIS" value={inv.cuis} mono />
+              <DetailRow label="CUFD" value={inv.cufd} mono />
+              <DetailRow
+                label="Emisión"
+                value={
+                  <Badge color={inv.emissionType === 2 ? 'warning' : 'info'} size="sm">
+                    {inv.emissionType === 2
+                      ? 'FUERA DE LÍNEA (evento significativo)'
+                      : 'EN LÍNEA'}
+                  </Badge>
+                }
+              />
+              <DetailRow label="Código de recepción SIAT" value={inv.receptionCode || '—'} mono />
+              <DetailRow label="XML" value={inv.urlXml} mono />
+            </div>
           </div>
-          <div className="receipt-row">
-            <span>Código de control</span>
-            <strong className="mono">{inv.controlCode}</strong>
-          </div>
-          <div className="receipt-row">
-            <span>CUIS</span>
-            <strong className="mono">{inv.cuis}</strong>
-          </div>
-          <div className="receipt-row">
-            <span>CUFD</span>
-            <strong className="mono">{inv.cufd}</strong>
-          </div>
-          <div className="receipt-row">
-            <span>Emisión</span>
-            <strong style={inv.emissionType === 2 ? { color: '#b45309' } : undefined}>
-              {inv.emissionType === 2 ? 'FUERA DE LÍNEA (evento significativo)' : 'EN LÍNEA'}
-            </strong>
-          </div>
-          <div className="receipt-row">
-            <span>Código de recepción SIAT</span>
-            <strong className="mono">{inv.receptionCode || '—'}</strong>
-          </div>
-          <div className="receipt-row">
-            <span>XML</span>
-            <strong className="mono small">{inv.urlXml}</strong>
-          </div>
-        </div>
 
-        <div className="actions">
-          <button className="btn btn-primary" onClick={() => setShowPdf(true)}>
-            Imprimir factura
-          </button>
-          <button className="btn btn-secondary" onClick={() => { onReset(); onSuccess?.(); }}>
-            Nueva venta
-          </button>
+          <div className="flex flex-wrap justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
+            <Button variant="outline" startIcon={<RotateCcw className="h-4 w-4" />} onClick={() => { onReset(); onSuccess?.(); }}>
+              Nueva venta
+            </Button>
+            <Button startIcon={<Printer className="h-4 w-4" />} onClick={() => setShowPdf(true)}>
+              Imprimir factura
+            </Button>
+          </div>
         </div>
-      </div>
+      </ComponentCard>
 
       {showPdf && <PdfViewer id={inv.id} kind="factura" onClose={() => setShowPdf(false)} />}
-    </div>
+    </>
   );
 }

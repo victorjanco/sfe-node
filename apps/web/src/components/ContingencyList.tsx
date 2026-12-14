@@ -1,22 +1,64 @@
 import { useState, useEffect } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { apiGet, apiPost, apiPut, apiDelete } from '../api/client';
+import { useServerTable } from '../hooks/useServerTable';
 import { Contingency, Activity, SectorDocument, BranchOffice } from '../types';
 import { formatDateBO, toDateInputBO } from '../utils/format';
+import { Alert, Badge, Button, ComponentCard, Modal, Pagination } from './ui';
 
 interface ContingencyListProps {
   branches: BranchOffice[];
 }
 
+interface ContingencyPage {
+  items: Contingency[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+type ContingencyFilters = { search?: string };
+
+const inputClass =
+  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 shadow-theme-xs transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:disabled:bg-gray-800';
+
+const labelClass =
+  'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400';
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className={labelClass}>{label}</span>
+      {children}
+    </label>
+  );
+}
+
 export function ContingencyList({ branches }: ContingencyListProps) {
-  const [items, setItems] = useState<Contingency[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [sectorDocuments, setSectorDocuments] = useState<SectorDocument[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
   const [editingItem, setEditingItem] = useState<Contingency | null>(null);
   const [viewItem, setViewItem] = useState<Contingency | null>(null);
+
+  const {
+    rows: items,
+    total,
+    page,
+    pageSize,
+    loading,
+    error,
+    setPage,
+    setPageSize,
+    reload,
+    setError,
+  } = useServerTable<Contingency, ContingencyFilters>({
+    initialPageSize: 20,
+    initialFilters: {},
+    fetcher: (params) =>
+      apiGet<ContingencyPage>('/contingency/get_list_enabled_paginated', params),
+  });
 
   const [formData, setFormData] = useState({
     cafc: '',
@@ -29,22 +71,9 @@ export function ContingencyList({ branches }: ContingencyListProps) {
   });
 
   useEffect(() => {
-    loadItems();
-    loadActivities();
-    loadSectorDocuments();
+    void loadActivities();
+    void loadSectorDocuments();
   }, []);
-
-  const loadItems = async () => {
-    setLoading(true);
-    try {
-      const data = await apiGet<Contingency[]>('/contingency/get_list_enabled');
-      setItems(data);
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar contingencias');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const loadActivities = async () => {
     try {
@@ -109,9 +138,9 @@ export function ContingencyList({ branches }: ContingencyListProps) {
         await apiPut(`/contingency/${editingItem.id}`, payload);
       }
       setShowModal(false);
-      loadItems();
-    } catch (err: any) {
-      setError(err.message || 'Error al guardar');
+      reload();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al guardar');
     }
   };
 
@@ -119,63 +148,100 @@ export function ContingencyList({ branches }: ContingencyListProps) {
     if (!confirm('¿Deshabilitar esta contingencia?')) return;
     try {
       await apiDelete(`/contingency/${id}`);
-      loadItems();
-    } catch (err: any) {
-      setError(err.message || 'Error al eliminar');
+      reload();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al eliminar');
     }
   };
 
   return (
-    <div className="card">
-      <div className="card-header">
-        <h3>Contingencias (CAFC)</h3>
-        <button className="btn btn-primary btn-sm" onClick={openCreateModal}>
-          Nueva Contingencia
-        </button>
-      </div>
-      <div className="card-body">
-        {error && <div className="error-text">{error}</div>}
-        {loading ? (
-          <div className="text-center p-4">Cargando…</div>
+    <>
+      <ComponentCard
+        title="Contingencias (CAFC)"
+        description={`${total} contingencia${total === 1 ? '' : 's'} registrada${total === 1 ? '' : 's'}`}
+        headerRight={
+          <Button size="sm" startIcon={<Plus className="h-4 w-4" />} onClick={openCreateModal}>
+            Nueva Contingencia
+          </Button>
+        }
+        bodyClassName="p-0"
+      >
+        <div className="space-y-4 p-6">
+          {error && <Alert variant="error" message={error} onClose={() => setError(null)} />}
+        </div>
+        {loading && items.length === 0 ? (
+          <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">Cargando…</div>
         ) : items.length === 0 ? (
-          <div className="text-center p-4">Sin contingencias registradas</div>
+          <div className="p-6 pt-0">
+            <Alert variant="info" message="Sin contingencias registradas." />
+          </div>
         ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
+          <div className={loading ? 'overflow-x-auto opacity-60 transition-opacity' : 'overflow-x-auto'}>
+            <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+              <thead className="bg-gray-50 dark:bg-white/[0.03]">
                 <tr>
-                  <th>ID</th>
-                  <th>Número</th>
-                  <th>CAFC</th>
-                  <th>Rango</th>
-                  <th>Fecha Límite</th>
-                  <th>Actividad</th>
-                  <th>Doc. Sector</th>
-                  <th>Sucursal</th>
-                  <th>Estado</th>
-                  <th>Acciones</th>
+                  {['ID', 'Número', 'CAFC', 'Rango', 'Fecha Límite', 'Actividad', 'Doc. Sector', 'Sucursal', 'Estado', 'Acciones'].map((h) => (
+                    <th
+                      key={h}
+                      className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+                    >
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
                 {items.map((item) => (
-                  <tr key={item.id}>
-                    <td>{item.id}</td>
-                    <td>{item.number}</td>
-                    <td><code>{item.cafc}</code></td>
-                    <td>{item.quantityInit} — {item.quantityFinish}</td>
-                    <td>{formatDateBO(item.effectiveDate).split(',')[0]}</td>
-                    <td>{item.activity?.description ?? item.activityId}</td>
-                    <td>{item.sectorDocument?.description ?? item.sectorDocumentId}</td>
-                    <td>{item.branchOffice?.name ?? item.branchOfficeId}</td>
-                    <td>
-                      <span className={`badge ${item.state === 1 ? 'badge-success' : 'badge-neutral'}`}>
-                        {item.state === 1 ? 'Activo' : 'Inactivo'}
-                      </span>
+                  <tr key={item.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02]">
+                    <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{item.id}</td>
+                    <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{item.number}</td>
+                    <td className="px-4 py-3">
+                      <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-700 dark:bg-white/10 dark:text-gray-300">
+                        {item.cafc}
+                      </code>
                     </td>
-                    <td>
-                      <button className="btn btn-info btn-sm" onClick={() => setViewItem(item)}>Ver</button>
-                      <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(item)}>Editar</button>
-                      <button className="btn btn-danger btn-sm" onClick={() => handleDelete(item.id)}>Deshabilitar</button>
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-700 dark:text-gray-300">
+                      {item.quantityInit} — {item.quantityFinish}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-700 dark:text-gray-300">
+                      {formatDateBO(item.effectiveDate).split(',')[0]}
+                    </td>
+                    <td className="px-4 py-3 text-gray-700 dark:text-gray-300">
+                      {item.activity?.description ?? item.activityId}
+                    </td>
+                    <td className="px-4 py-3 text-gray-700 dark:text-gray-300">
+                      {item.sectorDocument?.description ?? item.sectorDocumentId}
+                    </td>
+                    <td className="px-4 py-3 text-gray-700 dark:text-gray-300">
+                      {item.branchOffice?.name ?? item.branchOfficeId}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge color={item.state === 1 ? 'success' : 'neutral'} size="sm">
+                        {item.state === 1 ? 'Activo' : 'Inactivo'}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        <Button variant="outline" size="sm" onClick={() => setViewItem(item)}>
+                          Ver
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          startIcon={<Pencil className="h-3.5 w-3.5" />}
+                          onClick={() => openEditModal(item)}
+                        >
+                          Editar
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          startIcon={<Trash2 className="h-3.5 w-3.5" />}
+                          onClick={() => void handleDelete(item.id)}
+                        >
+                          Deshabilitar
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -183,100 +249,140 @@ export function ContingencyList({ branches }: ContingencyListProps) {
             </table>
           </div>
         )}
-      </div>
 
-      {/* Modal Crear/Editar */}
-      {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h4>{modalMode === 'create' ? 'Crear' : 'Editar'} Contingencia</h4>
-              <button className="btn-close" onClick={() => setShowModal(false)}>&times;</button>
-            </div>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
-                <div className="grid grid-2">
-                  <label className="field">
-                    <span>Sucursal *</span>
-                    <select className="input" value={formData.branchOfficeId} onChange={e => setFormData({...formData, branchOfficeId: e.target.value})} required>
-                      <option value="">Seleccione...</option>
-                      {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>Actividad *</span>
-                    <select className="input" value={formData.activityId} onChange={e => setFormData({...formData, activityId: e.target.value})} required>
-                      <option value="">Seleccione...</option>
-                      {activities.map(a => <option key={a.id} value={a.id}>{a.description}</option>)}
-                    </select>
-                  </label>
-                </div>
-                <div className="grid grid-2">
-                  <label className="field">
-                    <span>Documento Sector *</span>
-                    <select className="input" value={formData.sectorDocumentId} onChange={e => setFormData({...formData, sectorDocumentId: e.target.value})} required>
-                      <option value="">Seleccione...</option>
-                      {sectorDocuments.map(s => <option key={s.id} value={s.id}>{s.description}</option>)}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>CAFC *</span>
-                    <input className="input" value={formData.cafc} onChange={e => setFormData({...formData, cafc: e.target.value})} required />
-                  </label>
-                </div>
-                <div className="grid grid-2">
-                  <label className="field">
-                    <span>Número inicial *</span>
-                    <input type="number" className="input" value={formData.quantityInit} onChange={e => setFormData({...formData, quantityInit: e.target.value})} required />
-                  </label>
-                  <label className="field">
-                    <span>Número final *</span>
-                    <input type="number" className="input" value={formData.quantityFinish} onChange={e => setFormData({...formData, quantityFinish: e.target.value})} required />
-                  </label>
-                </div>
-                <label className="field">
-                  <span>Fecha Límite *</span>
-                  <input type="date" className="input" value={formData.effectiveDate} onChange={e => setFormData({...formData, effectiveDate: e.target.value})} required />
-                </label>
-              </div>
-              <div className="modal-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancelar</button>
-                <button type="submit" className="btn btn-primary">{modalMode === 'create' ? 'Crear' : 'Guardar'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+        {total > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            disabled={loading}
+          />
+        )}
+      </ComponentCard>
 
-      {/* Modal Ver */}
-      {viewItem && (
-        <div className="modal-overlay" onClick={() => setViewItem(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h4>Detalle de Contingencia</h4>
-              <button className="btn-close" onClick={() => setViewItem(null)}>&times;</button>
+      <Modal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title={`${modalMode === 'create' ? 'Crear' : 'Editar'} Contingencia`}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Sucursal *">
+              <select
+                className={inputClass}
+                value={formData.branchOfficeId}
+                onChange={(e) => setFormData({ ...formData, branchOfficeId: e.target.value })}
+                required
+              >
+                <option value="">Seleccione...</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Actividad *">
+              <select
+                className={inputClass}
+                value={formData.activityId}
+                onChange={(e) => setFormData({ ...formData, activityId: e.target.value })}
+                required
+              >
+                <option value="">Seleccione...</option>
+                {activities.map((a) => <option key={a.id} value={a.id}>{a.description}</option>)}
+              </select>
+            </Field>
+            <Field label="Documento Sector *">
+              <select
+                className={inputClass}
+                value={formData.sectorDocumentId}
+                onChange={(e) => setFormData({ ...formData, sectorDocumentId: e.target.value })}
+                required
+              >
+                <option value="">Seleccione...</option>
+                {sectorDocuments.map((s) => <option key={s.id} value={s.id}>{s.description}</option>)}
+              </select>
+            </Field>
+            <Field label="CAFC *">
+              <input
+                className={inputClass}
+                value={formData.cafc}
+                onChange={(e) => setFormData({ ...formData, cafc: e.target.value })}
+                required
+              />
+            </Field>
+            <Field label="Número inicial *">
+              <input
+                type="number"
+                className={inputClass}
+                value={formData.quantityInit}
+                onChange={(e) => setFormData({ ...formData, quantityInit: e.target.value })}
+                required
+              />
+            </Field>
+            <Field label="Número final *">
+              <input
+                type="number"
+                className={inputClass}
+                value={formData.quantityFinish}
+                onChange={(e) => setFormData({ ...formData, quantityFinish: e.target.value })}
+                required
+              />
+            </Field>
+            <Field label="Fecha Límite *">
+              <input
+                type="date"
+                className={inputClass}
+                value={formData.effectiveDate}
+                onChange={(e) => setFormData({ ...formData, effectiveDate: e.target.value })}
+                required
+              />
+            </Field>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
+            <Button variant="outline" onClick={() => setShowModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit">{modalMode === 'create' ? 'Crear' : 'Guardar'}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!viewItem}
+        onClose={() => setViewItem(null)}
+        title="Detalle de Contingencia"
+      >
+        {viewItem && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Sucursal">
+                <input className={inputClass} value={viewItem.branchOffice?.name ?? ''} readOnly />
+              </Field>
+              <Field label="Actividad">
+                <input className={inputClass} value={viewItem.activity?.description ?? ''} readOnly />
+              </Field>
+              <Field label="Documento Sector">
+                <input className={inputClass} value={viewItem.sectorDocument?.description ?? ''} readOnly />
+              </Field>
+              <Field label="CAFC">
+                <input className={inputClass} value={viewItem.cafc} readOnly />
+              </Field>
+              <Field label="Rango">
+                <input className={inputClass} value={`${viewItem.quantityInit} — ${viewItem.quantityFinish}`} readOnly />
+              </Field>
+              <Field label="Fecha Límite">
+                <input className={inputClass} value={formatDateBO(viewItem.effectiveDate).split(',')[0]} readOnly />
+              </Field>
             </div>
-            <div className="modal-body">
-              <div className="grid grid-2">
-                <label className="field"><span>Sucursal</span><input className="input" value={viewItem.branchOffice?.name ?? ''} readOnly /></label>
-                <label className="field"><span>Actividad</span><input className="input" value={viewItem.activity?.description ?? ''} readOnly /></label>
-              </div>
-              <div className="grid grid-2">
-                <label className="field"><span>Documento Sector</span><input className="input" value={viewItem.sectorDocument?.description ?? ''} readOnly /></label>
-                <label className="field"><span>CAFC</span><input className="input" value={viewItem.cafc} readOnly /></label>
-              </div>
-              <div className="grid grid-2">
-                <label className="field"><span>Rango</span><input className="input" value={`${viewItem.quantityInit} — ${viewItem.quantityFinish}`} readOnly /></label>
-                <label className="field"><span>Fecha Límite</span><input className="input" value={formatDateBO(viewItem.effectiveDate).split(',')[0]} readOnly /></label>
-              </div>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setViewItem(null)}>Cerrar</button>
+            <div className="flex justify-end border-t border-gray-200 pt-4 dark:border-gray-800">
+              <Button variant="outline" onClick={() => setViewItem(null)}>
+                Cerrar
+              </Button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </Modal>
+    </>
   );
 }
 

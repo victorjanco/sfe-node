@@ -44,19 +44,41 @@ export class CustomerController {
   }
 
   @Get()
-  async index(@Query('search') search?: string, @Query('criterion') criterion?: string) {
-    return this.prisma.customer.findMany({
-      where: search
-        ? {
-            OR: [
-              { nit:         { contains: search, mode: 'insensitive' } },
-              { invoiceName: { contains: search, mode: 'insensitive' } },
-              { name:        { contains: search, mode: 'insensitive' } },
-            ],
-          }
-        : undefined,
-      orderBy: { id: 'desc' },
-    });
+  async index(
+    @Query('search') search?: string,
+    @Query('criterion') criterion?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const parsedSize = pageSize ? Number(pageSize) : 20;
+    const size = Number.isFinite(parsedSize)
+      ? Math.min(Math.max(Math.floor(parsedSize), 1), 500)
+      : 20;
+    const parsedPage = page ? Math.floor(Number(page)) : 1;
+    const current = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+
+    const where = search
+      ? {
+          OR: [
+            { nit: { contains: search, mode: 'insensitive' as const } },
+            { invoiceName: { contains: search, mode: 'insensitive' as const } },
+            { name: { contains: search, mode: 'insensitive' as const } },
+          ],
+        }
+      : undefined;
+
+    const [items, total] = await Promise.all([
+      this.prisma.customer.findMany({
+        where,
+        include: { city: true },
+        orderBy: { id: 'desc' },
+        skip: (current - 1) * size,
+        take: size,
+      }),
+      this.prisma.customer.count({ where }),
+    ]);
+
+    return { items, total, page: current, pageSize: size };
   }
 
   @CheckAbility({ action: Action.Create, subject: 'Customer' })

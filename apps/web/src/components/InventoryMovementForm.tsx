@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
 import { apiGet, apiPost } from '../api/client';
 import { ProductSearch } from './ProductSearch';
 import {
@@ -10,6 +11,7 @@ import {
   EXIT_TYPE_LABELS,
 } from '../types';
 import { factor, formatNumber } from '../utils/format';
+import { Alert, Button, ComponentCard } from './ui';
 
 interface Props {
   mode: 'entry' | 'exit';
@@ -32,6 +34,12 @@ interface DetailRow {
 }
 
 const emptyDraft: DraftRow = { productName: '', quantity: 1, costPrice: 0 };
+
+const inputClass =
+  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
+
+const labelClass =
+  'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400';
 
 export function InventoryMovementForm({ mode }: Props): JSX.Element {
   const isEntry = mode === 'entry';
@@ -145,22 +153,17 @@ export function InventoryMovementForm({ mode }: Props): JSX.Element {
 
   if (success) {
     return (
-      <div className="card">
-        <div className="card-header">
-          <h3>{isEntry ? 'Ingreso de Inventario' : 'Salida de Inventario'}</h3>
-        </div>
-        <div className="card-body">
-          <p className="notice">{success}</p>
-          <div className="actions">
-            <button className="btn btn-primary" onClick={resetForm}>
-              Nuevo movimiento
-            </button>
-            <button className="btn btn-secondary" onClick={resetForm}>
+      <ComponentCard title={isEntry ? 'Ingreso de Inventario' : 'Salida de Inventario'}>
+        <div className="space-y-4">
+          <Alert variant="success" message={success} />
+          <div className="flex justify-end gap-2">
+            <Button onClick={resetForm}>Nuevo movimiento</Button>
+            <Button variant="outline" onClick={resetForm}>
               Cerrar
-            </button>
+            </Button>
           </div>
         </div>
-      </div>
+      </ComponentCard>
     );
   }
 
@@ -170,18 +173,19 @@ export function InventoryMovementForm({ mode }: Props): JSX.Element {
   );
 
   return (
-    <div className="card">
-      <div className="card-header">
-        <h3>{isEntry ? 'Registrar Ingreso de Inventario' : 'Registrar Salida de Inventario'}</h3>
-      </div>
-      <div className="card-body">
-        <div className="grid grid-3">
-          <label className="field">
-            <span>Almacén</span>
+    <ComponentCard
+      title={isEntry ? 'Registrar Ingreso de Inventario' : 'Registrar Salida de Inventario'}
+    >
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div>
+            <label className={labelClass}>Almacén</label>
             <select
-              className="input"
+              className={inputClass}
               value={warehouseId ?? ''}
-              onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : undefined)}
+              onChange={(e) =>
+                setWarehouseId(e.target.value ? Number(e.target.value) : undefined)
+              }
             >
               <option value="">Seleccione…</option>
               {warehouses.map((w) => (
@@ -190,11 +194,11 @@ export function InventoryMovementForm({ mode }: Props): JSX.Element {
                 </option>
               ))}
             </select>
-          </label>
-          <label className="field">
-            <span>Tipo</span>
+          </div>
+          <div>
+            <label className={labelClass}>Tipo</label>
             <select
-              className="input"
+              className={inputClass}
               value={movementType}
               onChange={(e) => setMovementType(e.target.value)}
             >
@@ -204,110 +208,155 @@ export function InventoryMovementForm({ mode }: Props): JSX.Element {
                 </option>
               ))}
             </select>
-          </label>
-          <label className="field">
-            <span>Referencia (opcional)</span>
+          </div>
+          <div>
+            <label className={labelClass}>Referencia (opcional)</label>
             <input
-              className="input"
+              className={inputClass}
               value={reference}
               onChange={(e) => setReference(e.target.value)}
               placeholder="Ej: COMPRA N° 123"
             />
-          </label>
+          </div>
         </div>
 
-        <h4 className="section-title">DETALLE DEL MOVIMIENTO</h4>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Opción</th>
-                <th>Código / Producto</th>
-                <th>Cantidad</th>
-                {isEntry && <th>Costo Unitario (Bs)</th>}
-                {isEntry && <th>Subtotal (Bs)</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {details.map((d, i) => (
-                <tr key={i}>
-                  <td>
-                    <button className="btn btn-danger btn-sm" onClick={() => removeDetail(i)}>
-                      Eliminar
-                    </button>
-                  </td>
-                  <td>
-                    <div className="code-line">
-                      {d.productCode && <span className="code">{d.productCode}</span>}
-                      <span>{d.productName}</span>
-                    </div>
-                  </td>
-                  <td>{formatNumber(d.quantity)}</td>
-                  {isEntry && <td>Bs {formatNumber(d.costPrice)}</td>}
-                  {isEntry && <td>Bs {formatNumber(d.quantity * d.costPrice)}</td>}
+        <div>
+          <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Detalle del movimiento
+          </h4>
+          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+            <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
+              <thead className="bg-gray-50 dark:bg-white/[0.03]">
+                <tr>
+                  <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Opción</th>
+                  <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Código / Producto</th>
+                  <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Cantidad</th>
+                  {isEntry && (
+                    <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
+                      Costo Unitario (Bs)
+                    </th>
+                  )}
+                  {isEntry && (
+                    <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">
+                      Subtotal (Bs)
+                    </th>
+                  )}
                 </tr>
-              ))}
-              <tr className="draft-row">
-                <td>
-                  <button className="btn btn-success btn-sm" onClick={addDetail}>
-                    Agregar
-                  </button>
-                </td>
-                <td>
-                  <ProductSearch
-                    onSelect={selectProduct}
-                    placeholder="Buscar producto por código o nombre"
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    className="input input-sm text-right"
-                    min={0}
-                    step="0.01"
-                    value={draft.quantity}
-                    onChange={(e) => setDraft({ ...draft, quantity: factor(e.target.value) })}
-                  />
-                </td>
-                {isEntry && (
-                  <td>
-                    <input
-                      type="number"
-                      className="input input-sm text-right"
-                      min={0}
-                      step="0.01"
-                      value={draft.costPrice}
-                      onChange={(e) => setDraft({ ...draft, costPrice: factor(e.target.value) })}
+              </thead>
+              <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-transparent">
+                {details.map((d, i) => (
+                  <tr key={i}>
+                    <td className="px-3 py-2">
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        startIcon={<Trash2 className="h-3.5 w-3.5" />}
+                        onClick={() => removeDetail(i)}
+                      >
+                        Eliminar
+                      </Button>
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-col">
+                        {d.productCode && (
+                          <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400">
+                            {d.productCode}
+                          </span>
+                        )}
+                        <span className="font-medium text-gray-900 dark:text-white">
+                          {d.productName}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 text-right text-gray-800 dark:text-gray-200">
+                      {formatNumber(d.quantity)}
+                    </td>
+                    {isEntry && (
+                      <td className="px-3 py-2 text-right text-gray-700 dark:text-gray-300">
+                        Bs {formatNumber(d.costPrice)}
+                      </td>
+                    )}
+                    {isEntry && (
+                      <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white">
+                        Bs {formatNumber(d.quantity * d.costPrice)}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+
+                <tr className="bg-gray-50/70 dark:bg-white/[0.02]">
+                  <td className="px-3 py-2.5 align-top">
+                    <Button
+                      variant="success"
+                      size="sm"
+                      startIcon={<Plus className="h-3.5 w-3.5" />}
+                      onClick={addDetail}
+                    >
+                      Agregar
+                    </Button>
+                  </td>
+                  <td className="px-3 py-2.5 align-top">
+                    <ProductSearch
+                      onSelect={selectProduct}
+                      placeholder="Buscar producto por código o nombre"
                     />
                   </td>
-                )}
-                {isEntry && <td className="text-right">{formatNumber(draft.quantity * draft.costPrice)}</td>}
-              </tr>
-            </tbody>
-            {isEntry && (
-              <tfoot>
-                <tr>
-                  <td colSpan={4} className="text-right">
-                    <strong>Total (Bs)</strong>
+                  <td className="px-3 py-2.5 align-top">
+                    <input
+                      type="number"
+                      className="w-28 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-right text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                      min={0}
+                      step="0.01"
+                      value={draft.quantity}
+                      onChange={(e) => setDraft({ ...draft, quantity: factor(e.target.value) })}
+                    />
                   </td>
-                  <td className="text-right">{formatNumber(total)}</td>
+                  {isEntry && (
+                    <td className="px-3 py-2.5 align-top">
+                      <input
+                        type="number"
+                        className="w-28 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-right text-sm text-gray-800 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                        min={0}
+                        step="0.01"
+                        value={draft.costPrice}
+                        onChange={(e) => setDraft({ ...draft, costPrice: factor(e.target.value) })}
+                      />
+                    </td>
+                  )}
+                  {isEntry && (
+                    <td className="px-3 py-3 text-right font-medium text-gray-700 dark:text-gray-300">
+                      {formatNumber(draft.quantity * draft.costPrice)}
+                    </td>
+                  )}
                 </tr>
-              </tfoot>
-            )}
-          </table>
+              </tbody>
+              {isEntry && (
+                <tfoot className="bg-gray-50 font-semibold dark:bg-white/[0.04]">
+                  <tr>
+                    <td colSpan={4} className="px-3 py-2.5 text-right text-gray-700 dark:text-gray-300">
+                      Total (Bs)
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-gray-900 dark:text-white">
+                      {formatNumber(total)}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
         </div>
 
-        {error && <p className="error-text">{error}</p>}
+        {error && <Alert variant="error" message={error} onClose={() => setError(null)} />}
 
-        <div className="actions">
-          <button className="btn btn-primary" onClick={() => void submit()} disabled={submitting}>
-            {submitting ? 'Registrando…' : isEntry ? 'Registrar Ingreso' : 'Registrar Salida'}
-          </button>
-          <button className="btn btn-secondary" onClick={resetForm} disabled={submitting}>
+        <div className="flex justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
+          <Button variant="outline" onClick={resetForm} disabled={submitting}>
             Cancelar
-          </button>
+          </Button>
+          <Button onClick={() => void submit()} disabled={submitting}>
+            {submitting ? 'Registrando…' : isEntry ? 'Registrar Ingreso' : 'Registrar Salida'}
+          </Button>
         </div>
       </div>
-    </div>
+    </ComponentCard>
   );
 }
