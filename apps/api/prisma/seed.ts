@@ -376,13 +376,8 @@ async function main(): Promise<void> {
     },
   });
 
-  // ---- Métodos de pago (paramétrica SIAT tipoMetodoPago) ----
-  // Necesarios para resolver métodos simples y combinados
-  // (EFECTIVO-TARJETA, EFECTIVO – GIFT CARD, TARJETA – GIFT, etc.).
-  if ((await prisma.paymentMethodType.count()) === 0) {
-    await prisma.paymentMethodType.createMany({ data: PAYMENT_METHOD_TYPES });
-    console.log(`Métodos de pago sembrados: ${PAYMENT_METHOD_TYPES.length}`);
-  }
+  // Los métodos de pago (payment_method_type) se cargan al sincronizar las
+  // paramétricas del SIAT, no en el seed.
 
   const city = await prisma.city.upsert({
     where: { id: 1 },
