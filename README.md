@@ -62,7 +62,7 @@ npm install
 npm run build                                # compila @sfe/core (requisito)
 npm run prisma:generate -w @sfe/api          # genera Prisma Client
 npm run prisma:push -w @sfe/api              # crea apps/api/prisma/dev.db
-npm run db:seed -w @sfe/api                  # empresa, catálogos SIAT, CUIS/CUFD, usuarios…
+npm run db:seed -w @sfe/api                  # empresa, sucursal, clientes demo, usuarios/roles…
 
 # 4. Copiar entorno base y JWT
 cp apps/api/.env.example apps/api/.env
@@ -428,6 +428,50 @@ permisos del usuario en `AuthContext`.
   - Si `SIAT_AMBIENTE=1` (producción) → Swagger **desactivado** por defecto
   - Si `SIAT_AMBIENTE=2` (pruebas/piloto) → Swagger **activado**
   - Forzar con `SWAGGER_ENABLED=true/false` en `.env`
+
+---
+
+## Despliegue (Vercel + VPS con Nginx/PM2)
+
+### Frontend en Vercel
+
+El repo incluye `vercel.json` en la raíz, así que no hace falta configurar comandos a mano:
+
+| Campo del proyecto | Valor |
+|---|---|
+| Root Directory | *(vacío, raíz del repo)* |
+| Framework Preset | Vite (definido en `vercel.json`) |
+| Install Command | `npm install` (default, en la raíz del monorepo) |
+| Build Command | `npm run build -w @sfe/web` (definido en `vercel.json`) |
+| Output Directory | `apps/web/dist` (definido en `vercel.json`) |
+| Environment Variables | ninguno |
+
+Cómo funciona:
+- El front llama siempre a rutas relativas `/api/...`; **no** usa `VITE_API_URL` ni `import.meta.env`.
+- `vercel.json` reescribe `/api/:path*` → `https://api-vjdev.isroot.in/api/:path*` (proxy en el servidor de Vercel, sin CORS desde el navegador). Si cambia el dominio de la API, actualiza esa regla.
+- La segunda regla reescribe todo a `/index.html` para que `BrowserRouter` funcione al recargar rutas como `/ventas`.
+- Verificación: `GET https://<tu-app>.vercel.app/api/sale` debe devolver **401 JSON** (no 404 HTML). Luego iniciar sesión desde el front.
+
+> Alternativa (llamadas directas a la API sin rewrite): habría que leer una variable en `apps/web/src/api/client.ts` y en los 4 `fetch('/api/...')` directos, configurar esa variable en Vercel y definir `CORS_ORIGIN` en la API. No es necesaria con el rewrite.
+
+### API en VPS Ubuntu (Nginx + PM2 + HTTPS)
+
+```bash
+# En la raíz del repo
+npm install
+npm run build -w @sfe/core          # compila packages/sfe-core/dist (lo importa la API)
+cd apps/api
+npx prisma generate
+npx prisma migrate deploy
+npx prisma db seed
+npx nest build                      # salida en apps/api/dist-build/
+```
+
+- PM2 debe ejecutar `dist-build/main.js` con `cwd` = `apps/api` (las llaves SIAT se buscan en `process.cwd()/keys`).
+- La API **no lee `.env`** en runtime: pasar las variables (`DATABASE_URL`, `JWT_SECRET`, `NODE_ENV=production`, `SIAT_*`, `CORS_ORIGIN`, etc.) en el `env` del `ecosystem.config.js` de PM2 o con `node -r dotenv/config dist-build/main.js`.
+- La API usa prefijo global `/api`; en Nginx usar `location / { proxy_pass http://127.0.0.1:3000; }` **sin barra final** para no quitar `/api`, y reenviar `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`.
+- HTTPS con `certbot --nginx -d api-vjdev.isroot.in`; no exponer el puerto 3000 al público.
+- Generación de PDF con Puppeteer: en Linux instalar Chrome/Chromium y ajustar las rutas de `CHROME_PATHS` en `apps/api/src/modules/facturas/facturas.service.ts` (por defecto solo contempla rutas de Windows).
 
 ---
 
