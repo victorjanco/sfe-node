@@ -146,12 +146,9 @@ async function bootstrap(): Promise<void> {
 
   // -------------------------------------------------------------------------
   // Swagger / OpenAPI en GET /api/docs
-  // Útil en desarrollo y QA. En producción (SIAT_AMBIENTE=1) se desactiva por
-  // defecto a menos que se setee explicitamente SWAGGER_ENABLED=true.
+  // Independiente de SIAT: se habilita solo con SWAGGER_ENABLED=true.
   // -------------------------------------------------------------------------
-  const swaggerEnabled =
-    (process.env.SWAGGER_ENABLED ?? '').toLowerCase() === 'true' ||
-    Number(process.env.SIAT_AMBIENTE ?? 2) !== 1;
+  const swaggerEnabled = (process.env.SWAGGER_ENABLED ?? '').toLowerCase() === 'true';
 
   if (swaggerEnabled) {
     const config = new DocumentBuilder()
@@ -208,7 +205,7 @@ async function bootstrap(): Promise<void> {
   if (swaggerEnabled) {
     logger.log(`Swagger UI disponible en http://localhost:${port}/api/docs`);
   } else {
-    logger.warn('Swagger deshabilitado (modo producción). Habilitar con SWAGGER_ENABLED=true.');
+    logger.warn('Swagger deshabilitado. Habilitar con SWAGGER_ENABLED=true.');
   }
 }
 

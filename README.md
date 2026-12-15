@@ -81,7 +81,7 @@ Terminal 2 — Frontend React (http://localhost:5173):
 npm run dev:web
 ```
 
-Swagger UI (habilitado por defecto en ambiente 2/pruebas): **http://localhost:3000/api/docs**
+Swagger UI (con `SWAGGER_ENABLED=true` en `.env`): **http://localhost:3000/api/docs**
 
 ---
 
@@ -162,8 +162,8 @@ SIAT_RAZON_SOCIAL="EMPRESA EJEMPLO S.R.L."
 # SIAT_KEYS_DIR=./apps/api/keys     # directorio con certificado.pem y claveprivadakey.pem
 
 # ===== Swagger =====
-# Por defecto: activo en SIAT_AMBIENTE != 1, desactivado en producción.
-# Forzar: SWAGGER_ENABLED=true
+# Independiente de SIAT. Por defecto desactivado; habilitar con:
+# SWAGGER_ENABLED=true
 ```
 
 ### Cómo activar SOAP real contra SIN Piloto
@@ -424,10 +424,7 @@ permisos del usuario en `AuthContext`.
 - **URL**: `http://localhost:3000/api/docs`
 - **Autenticación**: Bearer JWT (botón "Authorize" arriba a la derecha)
 - **Tags**: auth, users, roles, permissions, sale, inventory, siat, company, system
-- **Control por ambiente**:
-  - Si `SIAT_AMBIENTE=1` (producción) → Swagger **desactivado** por defecto
-  - Si `SIAT_AMBIENTE=2` (pruebas/piloto) → Swagger **activado**
-  - Forzar con `SWAGGER_ENABLED=true/false` en `.env`
+- **Control**: independiente de SIAT. Se habilita solo con `SWAGGER_ENABLED=true` en `.env`; por defecto está desactivado.
 
 ---
 
