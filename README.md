@@ -468,7 +468,15 @@ npx nest build                      # salida en apps/api/dist-build/
 - La API **no lee `.env`** en runtime: pasar las variables (`DATABASE_URL`, `JWT_SECRET`, `NODE_ENV=production`, `SIAT_*`, `CORS_ORIGIN`, etc.) en el `env` del `ecosystem.config.js` de PM2 o con `node -r dotenv/config dist-build/main.js`.
 - La API usa prefijo global `/api`; en Nginx usar `location / { proxy_pass http://127.0.0.1:3000; }` **sin barra final** para no quitar `/api`, y reenviar `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`.
 - HTTPS con `certbot --nginx -d api-vjdev.isroot.in`; no exponer el puerto 3000 al público.
-- Generación de PDF con Puppeteer: en Linux instalar Chrome/Chromium y ajustar las rutas de `CHROME_PATHS` en `apps/api/src/modules/facturas/facturas.service.ts` (por defecto solo contempla rutas de Windows).
+- Generación de PDF con Puppeteer: instalar Chrome/Chromium en el servidor. El servicio detecta rutas típicas de Windows/Linux/macOS; si no la encuentra, definir `CHROME_PATH` en `.env`.
+  ```bash
+  # Ubuntu/Debian
+  wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -O /tmp/chrome.deb
+  apt install -y /tmp/chrome.deb
+  google-chrome --version
+  # Alternativa: apt install -y chromium-browser   (o snap install chromium)
+  ```
+  Con PM2 como root funciona por los flags `--no-sandbox` ya incluidos.
 
 ---
 

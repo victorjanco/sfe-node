@@ -13,13 +13,24 @@ const ROLLO = 1;
 const MEDIA_HOJA = 2;
 
 const CHROME_PATHS = [
+  // Windows
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  // Linux
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/snap/bin/chromium',
+  // macOS
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ];
 
 function findExecutablePath(): string | undefined {
+  const fromEnv = process.env.CHROME_PATH || process.env.PUPPETEER_EXECUTABLE_PATH;
+  if (fromEnv) return existsSync(fromEnv) ? fromEnv : undefined;
   return CHROME_PATHS.find((p) => existsSync(p));
 }
 
@@ -204,13 +215,20 @@ export class FacturasService {
   private async renderPdf(html: string, typePrint: number): Promise<Buffer> {
     const executablePath = findExecutablePath();
     if (!executablePath) {
-      throw new BadRequestException('No se encontró un navegador instalado para generar el PDF');
+      throw new BadRequestException(
+        'No se encontró un navegador instalado para generar el PDF. Instale Chrome/Chromium o defina CHROME_PATH',
+      );
     }
 
     const browser = await puppeteer.launch({
       executablePath,
       headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu'],
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-gpu',
+        '--disable-dev-shm-usage',
+      ],
     });
     try {
       const page = await browser.newPage();
