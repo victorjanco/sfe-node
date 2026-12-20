@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { valorEnLetras } from '@sfe/core';
 import { useSaleCatalogs } from '../hooks/useSaleCatalogs';
@@ -77,7 +77,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
   const catalogs = useSaleCatalogs();
   const decimals = catalogs.decimals;
   // Sucursal y punto de venta elegidos en el login: el backend los toma del
-  // JWT, asÃ­ que el formulario solo los muestra y los envÃ­a como respaldo.
+  // JWT, así que el formulario solo los muestra y los envía como respaldo.
   const { branchOfficeId: sessionBranchOfficeId, pointSaleId: sessionPointSaleId } = useAuth();
 
   const [activityId, setActivityId] = useState<number>(0);
@@ -112,7 +112,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
   const [details, setDetails] = useState<SaleDetailItem[]>([]);
   const [draft, setDraft] = useState<DraftProduct>(emptyDraft);
 
-  // Ventas menores del dÃ­a (factura 99003): se cargan desde la tabla `sale`.
+  // Ventas menores del día (factura 99003): se cargan desde la tabla `sale`.
   const [minorSales, setMinorSales] = useState<MinorSaleItem[]>([]);
   const [minorSaleIds, setMinorSaleIds] = useState<number[]>([]);
   const [minorLoading, setMinorLoading] = useState(false);
@@ -165,7 +165,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
 
   const activity = catalogs.activities.find((a) => a.id === activityId) ?? catalogs.activities[0];
 
-  // El SIAT solo permite fecha de emisiÃ³n retroactiva en las facturas de
+  // El SIAT solo permite fecha de emisión retroactiva en las facturas de
   // contingencia (motivos 5, 6 y 7). Laravel: show_label_contingency().
   const activeReasonCode =
     catalogs.activeSignificantEvent?.reasonEvent?.classifierCode ??
@@ -176,7 +176,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
 
   /**
    * Carga las ventas pendientes con total < 5 Bs y las vuelca en el detalle de
-   * la factura (99003). Laravel: `getMinorSaleDayDetail` â†’ `addMinorSaleDayDetail`.
+   * la factura (99003). Laravel: `getMinorSaleDayDetail` → `addMinorSaleDayDetail`.
    */
   async function loadMinorSales(): Promise<void> {
     setMinorLoading(true);
@@ -221,12 +221,12 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
         ),
       );
 
-      // Alinear la actividad econÃ³mica con la primera venta agrupada.
+      // Alinear la actividad económica con la primera venta agrupada.
       const detailActivityCode = data.items[0]?.saleDetails[0]?.activityCode;
       const activityMatch = catalogs.activities.find((a) => a.caebCode === detailActivityCode);
       if (activityMatch) setActivityId(activityMatch.id);
 
-      // Venta menor: por defecto efectivo (Laravel permite elegir el mÃ©todo).
+      // Venta menor: por defecto efectivo (Laravel permite elegir el método).
       setCheckEfectivo(true);
       setCheckTarjeta(false);
       setCheckGiftCard(false);
@@ -326,7 +326,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
     setCheckOtros(false);
   }
   function toggleOtros(): void {
-    // "OTROS" elige un mÃ©todo concreto del catÃ¡logo y no se combina.
+    // "OTROS" elige un método concreto del catálogo y no se combina.
     if (!checkOtros) {
       setCheckEfectivo(false);
       setCheckTarjeta(false);
@@ -389,7 +389,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
     setError(null);
     if (isMinorSales) {
       if (minorSaleIds.length === 0) {
-        setError('No hay ventas menores del dÃ­a pendientes de facturar');
+        setError('No hay ventas menores del día pendientes de facturar');
         return;
       }
     } else if (details.length === 0) {
@@ -409,7 +409,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
       return;
     }
     if (!activity) {
-      setError('Seleccione una actividad econÃ³mica');
+      setError('Seleccione una actividad económica');
       return;
     }
 
@@ -424,10 +424,10 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
         });
         if (!check.valido) {
           const continuar = window.confirm(
-            `El NIT ${nitCustomer.trim()} no es vÃ¡lido ante el SIAT.\n\n${check.mensaje ?? ''}\n\nÂ¿Desea continuar la factura con la excepciÃ³n "${EXCEPTION_LABELS[EXCEPTIONS.FOREING]}" (cÃ³digo 1)?`,
+            `El NIT ${nitCustomer.trim()} no es válido ante el SIAT.\n\n${check.mensaje ?? ''}\n\n¿Desea continuar la factura con la excepción "${EXCEPTION_LABELS[EXCEPTIONS.FOREING]}" (código 1)?`,
           );
           if (!continuar) {
-            setError(`El NIT ${nitCustomer.trim()} no es vÃ¡lido ante el SIAT. Factura no emitida.`);
+            setError(`El NIT ${nitCustomer.trim()} no es válido ante el SIAT. Factura no emitida.`);
             return;
           }
           finalException = EXCEPTIONS.FOREING;
@@ -507,16 +507,16 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
 
   if (catalogs.loading) {
     return (
-      <ComponentCard title="Registrar Venta â€” Factura Compra Venta">
+      <ComponentCard title="Registrar Venta — Factura Compra Venta">
         <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-          Cargando catÃ¡logosâ€¦
+          Cargando catálogos…
         </div>
       </ComponentCard>
     );
   }
   if (catalogs.error) {
     return (
-      <ComponentCard title="Registrar Venta â€” Factura Compra Venta">
+      <ComponentCard title="Registrar Venta — Factura Compra Venta">
         <div className="space-y-4">
           <Alert variant="error" message={catalogs.error} />
           <Button
@@ -543,14 +543,14 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
 
   return (
     <ComponentCard
-      title="Registrar Venta â€” Factura Compra Venta"
+      title="Registrar Venta — Factura Compra Venta"
       headerRight={<Badge color="primary" size="md">{money}</Badge>}
     >
       <div className="space-y-6">
         <section className="space-y-4">
           <h4 className={sectionTitleClass}>Datos de la factura</h4>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Actividad econÃ³mica (SIAT)">
+            <Field label="Actividad económica (SIAT)">
               <select
                 className={inputClass}
                 value={activityId}
@@ -564,7 +564,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                 ))}
               </select>
             </Field>
-            <Field label={`Sucursal ${sessionBranchOfficeId ? '(sesiÃ³n)' : ''}`}>
+            <Field label={`Sucursal ${sessionBranchOfficeId ? '(sesión)' : ''}`}>
               <select
                 className={inputClass}
                 value={branchOfficeId}
@@ -623,7 +623,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
             {catalogs.activeSignificantEvent ? (
               <Field label="Evento significativo activo (SIAT)">
                 <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
-                  EVENTO #{catalogs.activeSignificantEvent.number} â€”{' '}
+                  EVENTO #{catalogs.activeSignificantEvent.number} —{' '}
                   {catalogs.activeSignificantEvent.reasonEvent?.description ??
                     catalogs.activeSignificantEvent.reasonEventCode}
                 </div>
@@ -664,7 +664,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field
-              label="Fecha de emisiÃ³n (contingencia)"
+              label="Fecha de emisión (contingencia)"
               hint={
                 canBackdateInvoice
                   ? 'Evento de contingencia: puede registrar la fecha real de la venta.'
@@ -683,14 +683,14 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
             <Field label="Moneda">
               <select className={inputClass} value={money} onChange={(e) => setMoney(e.target.value)}>
                 <option value="Bs">Bolivianos (Bs)</option>
-                <option value="Sus">DÃ³lares (Sus)</option>
+                <option value="Sus">Dólares (Sus)</option>
               </select>
             </Field>
           </div>
         </section>
 
         <section className="space-y-3">
-          <h4 className={sectionTitleClass}>Tipo de excepciÃ³n</h4>
+          <h4 className={sectionTitleClass}>Tipo de excepción</h4>
           <div className="flex flex-wrap gap-2">
             {Object.values(EXCEPTIONS).map((code) => (
               <label key={code} className={checkPill(exception === code)}>
@@ -712,12 +712,12 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
               <div className="text-sm text-gray-700 dark:text-gray-300">
                 <strong>Ventas menores pendientes (total &lt; 5 Bs)</strong>{' '}
                 {minorLoading ? (
-                  <span>Cargandoâ€¦</span>
+                  <span>Cargando…</span>
                 ) : minorError ? (
                   <span className="text-red-600 dark:text-red-400">{minorError}</span>
                 ) : (
                   <span>
-                    â€” {minorSales.length} venta(s),{' '}
+                    — {minorSales.length} venta(s),{' '}
                     {formatNumber(
                       minorSales.reduce((acc, s) => acc + factor(s.total), 0),
                       decimals.total,
@@ -767,7 +767,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                           {formatDateTimeStamp(s.saleDate)}
                         </td>
                         <td className="px-3 py-2 text-gray-700 dark:text-gray-300">
-                          {s.customer?.invoiceName ?? s.customer?.nit ?? 'â€”'}
+                          {s.customer?.invoiceName ?? s.customer?.nit ?? '—'}
                         </td>
                         <td className="px-3 py-2 text-gray-700 dark:text-gray-300">{s.saleDetails.length}</td>
                         <td className="px-3 py-2 text-right text-gray-700 dark:text-gray-300">
@@ -807,7 +807,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                     placeholder="NIT del cliente"
                   />
                 </Field>
-                <Field label="Nombre / RazÃ³n social">
+                <Field label="Nombre / Razón social">
                   <input
                     className={inputClass}
                     value={nameCustomer}
@@ -827,7 +827,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
         ) : (
           <Alert
             variant="info"
-            message={`Venta sin cliente (excepciÃ³n SIAT: ${EXCEPTION_LABELS[exception]}).`}
+            message={`Venta sin cliente (excepción SIAT: ${EXCEPTION_LABELS[exception]}).`}
           />
         )}
 
@@ -836,14 +836,14 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
           {isMinorSales && details.length > 0 && (
             <Alert
               variant="info"
-              message={`Detalles cargados automÃ¡ticamente desde ${minorSales.length} venta(s) menor(es) pendiente(s). No se editan aquÃ­ porque la factura se genera con los datos registrados en la venta.`}
+              message={`Detalles cargados automáticamente desde ${minorSales.length} venta(s) menor(es) pendiente(s). No se editan aquí porque la factura se genera con los datos registrados en la venta.`}
             />
           )}
           <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
             <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
               <thead className="bg-gray-50 dark:bg-white/[0.03]">
                 <tr>
-                  {['OpciÃ³n', 'CÃ³digo / DescripciÃ³n', 'Cantidad', 'U. Medida', 'Precio Unitario', 'Desc. Producto', 'Subtotal'].map((h) => (
+                  {['Opción', 'Código / Descripción', 'Cantidad', 'U. Medida', 'Precio Unitario', 'Desc. Producto', 'Subtotal'].map((h) => (
                     <th
                       key={h}
                       className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400"
@@ -859,7 +859,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                     <td className="px-3 py-2">
                       {d.locked ? (
                         <Badge color="neutral" size="sm">
-                          Venta #{minorSaleNumById.get(d.minor_sale_id ?? 0) ?? 'â€”'}
+                          Venta #{minorSaleNumById.get(d.minor_sale_id ?? 0) ?? '—'}
                         </Badge>
                       ) : (
                         <Button
@@ -896,7 +896,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                     <td className="px-3 py-2 text-gray-700 dark:text-gray-300">
                       {typeof d.unit_measure === 'object' && d.unit_measure
                         ? d.unit_measure.description
-                        : d.unit_measure || 'â€”'}
+                        : d.unit_measure || '—'}
                     </td>
                     <td className="px-3 py-2">
                       <input
@@ -945,7 +945,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                         className={`${inputClass} mt-1`}
                         value={draft.description}
                         onChange={(e) => setDraft({ ...draft, description: e.target.value, product_name: e.target.value })}
-                        placeholder="DescripciÃ³n"
+                        placeholder="Descripción"
                       />
                     </td>
                     <td className="px-3 py-2">
@@ -962,7 +962,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                     <td className="px-3 py-2 text-gray-700 dark:text-gray-300">
                       {typeof draft.unit_measure === 'object' && draft.unit_measure
                         ? draft.unit_measure.description
-                        : draft.unit_measure || 'â€”'}
+                        : draft.unit_measure || '—'}
                     </td>
                     <td className="px-3 py-2">
                       <input
@@ -1054,7 +1054,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                 </tr>
                 <tr>
                   <td colSpan={6} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
-                    Importe Base CrÃ©dito Fiscal (Bs)
+                    Importe Base Crédito Fiscal (Bs)
                   </td>
                   <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white">
                     {formatNumber(taxCreditBase, decimals.total)}
@@ -1090,7 +1090,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
         </section>
 
         <section className="space-y-3">
-          <h4 className={sectionTitleClass}>MÃ©todos de Pago</h4>
+          <h4 className={sectionTitleClass}>Métodos de Pago</h4>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             <label className={checkPill(checkEfectivo)}>
               <input
@@ -1115,7 +1115,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                   className={`${inputClass} mt-1 w-full`}
                   value={cardNumber}
                   onChange={(e) => setCardNumber(e.target.value)}
-                  placeholder="NÃºmero de tarjeta"
+                  placeholder="Número de tarjeta"
                   maxLength={19}
                 />
               )}
@@ -1143,7 +1143,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
                   value={paymentMethodTypeId}
                   onChange={(e) => setPaymentMethodTypeId(Number(e.target.value))}
                 >
-                  <option value={0}>Seleccionar mÃ©todo</option>
+                  <option value={0}>Seleccionar método</option>
                   {catalogs.paymentMethodTypes.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.description}
@@ -1162,7 +1162,7 @@ export function SaleForm({ onSuccess }: SaleFormProps) {
             Cancelar
           </Button>
           <Button onClick={() => void submit()} disabled={submitting}>
-            {submitting ? 'Facturandoâ€¦' : 'Facturar'}
+            {submitting ? 'Facturando…' : 'Facturar'}
           </Button>
         </div>
       </div>

@@ -774,7 +774,7 @@ describe('SaleService · contexto de sesión (userId / sucursal / punto de venta
 });
 
 
-describe('SaleService � ventas menores del d�a (99003)', () => {
+describe('SaleService · ventas menores del díaa (99003)', () => {
   function serviceWithPrisma(prisma: any): SaleService {
     return new SaleService(
       prisma,
@@ -786,7 +786,7 @@ describe('SaleService � ventas menores del d�a (99003)', () => {
     );
   }
 
-  it('lista ventas < 5 Bs de la sucursal que a�n no tienen factura', async () => {
+  it('lista ventas < 5 Bs de la sucursal que aún no tienen factura', async () => {
     const findMany = vi.fn().mockResolvedValue([
       {
         id: 21,
@@ -858,7 +858,7 @@ describe('SaleService � ventas menores del d�a (99003)', () => {
     });
   });
 
-  it('la sucursal de la sesi�n manda sobre la de la query', async () => {
+  it('la sucursal de la sesión manda sobre la de la query', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     const prisma = {
       branchOffice: { findFirst: vi.fn() },

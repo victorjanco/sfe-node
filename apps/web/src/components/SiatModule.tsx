@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Pencil, Plus, RefreshCw, Trash2, Upload, Wifi } from 'lucide-react';
 import { apiGet, apiPost, apiPut, apiDelete } from '../api/client';
@@ -190,9 +190,9 @@ const [formData, setFormData] = useState<{
     { key: 'sector_document_activity', label: 'Actividades Doc. Sector', url: '/catalog/sector_document_activity/get_list_enabled', cols: ['activityCode', 'sectorDocumentCode', 'sectorDocumentType'] },
     { key: 'unit_measure', label: 'Unidades Medida', url: '/catalog/unit_measure/get_list_enabled', cols: ['classifierCode', 'description'] },
     { key: 'identity_document_type', label: 'Tipos Doc. Identidad', url: '/catalog/identity_document_type/get_list_enabled', cols: ['classifierCode', 'description'] },
-    { key: 'payment_method_type', label: 'MÃ©todos Pago', url: '/catalog/payment_method_type/get_list_enabled', cols: ['classifierCode', 'description'] },
+    { key: 'payment_method_type', label: 'Métodos Pago', url: '/catalog/payment_method_type/get_list_enabled', cols: ['classifierCode', 'description'] },
     { key: 'currency', label: 'Monedas', url: '/catalog/currency/get_list_enabled', cols: ['classifierCode', 'description'] },
-    { key: 'reason_cancellation', label: 'Motivos AnulaciÃ³n', url: '/catalog/reason_cancellation/get_list_enabled', cols: ['classifierCode', 'description'] },
+    { key: 'reason_cancellation', label: 'Motivos Anulación', url: '/catalog/reason_cancellation/get_list_enabled', cols: ['classifierCode', 'description'] },
     { key: 'type_invoice_document', label: 'Tipos Factura', url: '/catalog/type_invoice_document/get_list_enabled', cols: ['classifierCode', 'description'] },
     { key: 'reason_event', label: 'Motivos Evento', url: '/catalog/reason_event/get_list_enabled', cols: ['classifierCode', 'description'] },
   ];
@@ -547,7 +547,7 @@ const [formData, setFormData] = useState<{
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Â¿Eliminar este registro?')) return;
+    if (!confirm('¿Eliminar este registro?')) return;
     try {
       if (tab === 'cuis') {
         await apiDelete(`/siat/cuis/${id}`);
@@ -583,9 +583,9 @@ const [formData, setFormData] = useState<{
 const handleVerificarComunicacion = async () => {
   try {
     const res = await apiGet<SyncResponse>('/siat/verificar_comunicacion');
-    alert(`ComunicaciÃ³n: ${res.mensaje || (res.transaccion ? 'EXITOSA' : 'FALLIDA')}`);
+    alert(`Comunicación: ${res.mensaje || (res.transaccion ? 'EXITOSA' : 'FALLIDA')}`);
   } catch (err: any) {
-    setError(err.message || 'Error al verificar comunicaciÃ³n');
+    setError(err.message || 'Error al verificar comunicación');
   }
 };
 
@@ -593,13 +593,13 @@ const handleSincronizarTodo = async () => {
   try {
     setLoading(true);
     const res = await apiPost<SyncResponse>('/siat/sincronizar_parametros_siat', {});
-    alert(res.mensaje || (res.transaccion ? 'SincronizaciÃ³n completa exitosa' : 'Error en sincronizaciÃ³n'));
+    alert(res.mensaje || (res.transaccion ? 'Sincronización completa exitosa' : 'Error en sincronización'));
     loadCuis();
     loadCufd();
     loadPointsSale();
     loadAllCatalogCounts();
   } catch (err: any) {
-    setError(err.message || 'Error en sincronizaciÃ³n completa');
+    setError(err.message || 'Error en sincronización completa');
   } finally {
     setLoading(false);
   }
@@ -685,8 +685,8 @@ const handleSincronizarTodo = async () => {
       setLoading(true);
       const calls = [
       { label: 'Tipos Factura', url: '/siat/sincronizar_tipos_factura' },
-      { label: 'Motivo AnulaciÃ³n', url: '/siat/sincronizar_motivo_anulacion' },
-      { label: 'Tipo MÃ©todo Pago', url: '/siat/sincronizar_tipo_metodo_pago' },
+      { label: 'Motivo Anulación', url: '/siat/sincronizar_motivo_anulacion' },
+      { label: 'Tipo Método Pago', url: '/siat/sincronizar_tipo_metodo_pago' },
       { label: 'Tipo Moneda', url: '/siat/sincronizar_tipo_moneda' },
       { label: 'Unidad Medida', url: '/siat/sincronizar_unidad_medida' },
       { label: 'Tipo Doc. Identidad', url: '/siat/sincronizar_tipo_documento_identidad' },
@@ -704,13 +704,13 @@ const handleSincronizarTodo = async () => {
         alert(`${call.label}: ${res.mensajes?.[0]?.descripcion || 'Error'}`);
       }
     }
-    alert('SincronizaciÃ³n de parÃ¡metros completada');
+    alert('Sincronización de parámetros completada');
     loadCuis();
     loadCufd();
     loadPointsSale();
     loadAllCatalogCounts();
   } catch (err: any) {
-    setError(err.message || 'Error al sincronizar parÃ¡metros');
+    setError(err.message || 'Error al sincronizar parámetros');
   } finally {
       setLoading(false);
     }
@@ -722,7 +722,7 @@ const handleSincronizarTodo = async () => {
     { key: 'puntos-venta', label: 'Puntos de Venta' },
     { key: 'token', label: 'Token' },
     { key: 'certificados', label: 'Certificados' },
-    { key: 'catalogos', label: 'CatÃ¡logos' },
+    { key: 'catalogos', label: 'Catálogos' },
     { key: 'significant-events', label: 'Eventos Sig.' },
     { key: 'contingencia', label: 'Contingencia' },
   ];
@@ -740,12 +740,12 @@ const handleSincronizarTodo = async () => {
 
   return (
     <ComponentCard
-      title="MÃ³dulo SIAT"
-      description={company ? `${company.nameCompany} Â· NIT ${company.nit}` : undefined}
+      title="Módulo SIAT"
+      description={company ? `${company.nameCompany} · NIT ${company.nit}` : undefined}
       headerRight={
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" startIcon={<Wifi className="h-3.5 w-3.5" />} onClick={handleVerificarComunicacion}>
-            Verificar ComunicaciÃ³n
+            Verificar Comunicación
           </Button>
           <Button size="sm" startIcon={<RefreshCw className="h-3.5 w-3.5" />} onClick={handleSincronizarTodo} disabled={loading}>
             Sincronizar Todo
@@ -772,7 +772,7 @@ const handleSincronizarTodo = async () => {
             Sinc. Motivos Evento
           </Button>
           <Button variant="outline" size="sm" onClick={handleSincronizarParametricas} disabled={loading}>
-            Sinc. ParÃ¡metros
+            Sinc. Parámetros
           </Button>
         </div>
       }
@@ -794,7 +794,7 @@ const handleSincronizarTodo = async () => {
                 {company.environmentCode === 2
                   ? 'Piloto'
                   : company.environmentCode === 1
-                    ? 'ProducciÃ³n'
+                    ? 'Producción'
                     : 'Desconocido'}{' '}
                 ({company.environmentCode})
               </strong>
@@ -803,9 +803,9 @@ const handleSincronizarTodo = async () => {
               <span className={labelClass}>Modalidad</span>
               <strong className="text-gray-900 dark:text-white">
                 {company.modalityCode === 1
-                  ? 'ElectrÃ³nica en LÃ­nea'
+                  ? 'Electrónica en Línea'
                   : company.modalityCode === 2
-                    ? 'Computarizada en LÃ­nea'
+                    ? 'Computarizada en Línea'
                     : 'Desconocida'}{' '}
                 ({company.modalityCode})
               </strong>
@@ -840,7 +840,7 @@ const handleSincronizarTodo = async () => {
         {tab === 'cuis' && (
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h4 className={sectionTitleClass}>CUIS (CÃ³digo Ãšnico de IdentificaciÃ³n del Sistema)</h4>
+              <h4 className={sectionTitleClass}>CUIS (Código Único de Identificación del Sistema)</h4>
               <Button size="sm" startIcon={<Plus className="h-4 w-4" />} onClick={() => openCreateModal('cuis')}>
                 Nuevo CUIS
               </Button>
@@ -849,7 +849,7 @@ const handleSincronizarTodo = async () => {
               <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
                 <thead className="bg-gray-50 dark:bg-white/[0.03]">
                   <tr>
-                    {['ID', 'CÃ³digo', 'Punto de Venta', 'Sucursal', 'Fecha Inicio', 'Fecha Vigencia', 'Estado', 'Acciones'].map((h) => (
+                    {['ID', 'Código', 'Punto de Venta', 'Sucursal', 'Fecha Inicio', 'Fecha Vigencia', 'Estado', 'Acciones'].map((h) => (
                       <th key={h} className={thClass}>{h}</th>
                     ))}
                   </tr>
@@ -891,7 +891,7 @@ const handleSincronizarTodo = async () => {
         {tab === 'cufd' && (
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h4 className={sectionTitleClass}>CUFD (CÃ³digo Ãšnico de FacturaciÃ³n Diaria)</h4>
+              <h4 className={sectionTitleClass}>CUFD (Código Único de Facturación Diaria)</h4>
               <Button size="sm" startIcon={<Plus className="h-4 w-4" />} onClick={() => openCreateModal('cufd')}>
                 Nuevo CUFD
               </Button>
@@ -900,7 +900,7 @@ const handleSincronizarTodo = async () => {
               <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
                 <thead className="bg-gray-50 dark:bg-white/[0.03]">
                   <tr>
-                    {['ID', 'CÃ³digo', 'CÃ³digo Control', 'CUIS', 'Punto de Venta', 'Sucursal', 'Fecha Inicio', 'Vigencia 1', 'Vigencia 2', 'Vigencia 3', 'Estado', 'Acciones'].map((h) => (
+                    {['ID', 'Código', 'Código Control', 'CUIS', 'Punto de Venta', 'Sucursal', 'Fecha Inicio', 'Vigencia 1', 'Vigencia 2', 'Vigencia 3', 'Estado', 'Acciones'].map((h) => (
                       <th key={h} className={thClass}>{h}</th>
                     ))}
                   </tr>
@@ -953,7 +953,7 @@ const handleSincronizarTodo = async () => {
               <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
                 <thead className="bg-gray-50 dark:bg-white/[0.03]">
                   <tr>
-                    {['ID', 'Valor', 'VersiÃ³n', 'Fecha Inicio', 'Fecha Fin', 'Estado', 'Acciones'].map((h) => (
+                    {['ID', 'Valor', 'Versión', 'Fecha Inicio', 'Fecha Fin', 'Estado', 'Acciones'].map((h) => (
                       <th key={h} className={thClass}>{h}</th>
                     ))}
                   </tr>
@@ -1009,7 +1009,7 @@ const handleSincronizarTodo = async () => {
               <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
                 <thead className="bg-gray-50 dark:bg-white/[0.03]">
                   <tr>
-                    {['ID', 'CÃ³digo', 'Nombre', 'Tipo', 'Sucursal', 'DescripciÃ³n', 'Estado', 'Acciones'].map((h) => (
+                    {['ID', 'Código', 'Nombre', 'Tipo', 'Sucursal', 'Descripción', 'Estado', 'Acciones'].map((h) => (
                       <th key={h} className={thClass}>{h}</th>
                     ))}
                   </tr>
@@ -1064,7 +1064,7 @@ const handleSincronizarTodo = async () => {
                   <table className="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
                     <thead className="bg-gray-50 dark:bg-white/[0.03]">
                       <tr>
-                        {['Archivo', 'Estado', 'TamaÃ±o', 'Ruta'].map((h) => (
+                        {['Archivo', 'Estado', 'Tamaño', 'Ruta'].map((h) => (
                           <th key={h} className={thClass}>{h}</th>
                         ))}
                       </tr>
@@ -1124,7 +1124,7 @@ const handleSincronizarTodo = async () => {
         {tab === 'catalogos' && (
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h4 className={sectionTitleClass}>CatÃ¡logos Sincronizados</h4>
+              <h4 className={sectionTitleClass}>Catálogos Sincronizados</h4>
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
@@ -1294,7 +1294,7 @@ const handleSincronizarTodo = async () => {
 
             {tab === 'puntos-venta' && (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="CÃ³digo Punto Venta">
+                <Field label="Código Punto Venta">
                   <input
                     type="number"
                     className={inputClass}
@@ -1331,7 +1331,7 @@ const handleSincronizarTodo = async () => {
                     {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                   </select>
                 </Field>
-                <Field label="DescripciÃ³n">
+                <Field label="Descripción">
                   <input
                     className={inputClass}
                     value={formData.description}
@@ -1352,7 +1352,7 @@ const handleSincronizarTodo = async () => {
                     required
                   />
                 </Field>
-                <Field label="VersiÃ³n">
+                <Field label="Versión">
                   <input
                     type="number"
                     className={inputClass}
